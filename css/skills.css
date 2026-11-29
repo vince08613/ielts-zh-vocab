@@ -370,6 +370,7 @@ html.kb-open .w-text { min-height: 200px; }
 .sp-live { flex-basis: 100%; min-height: 48px; margin: 0; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); color: var(--ink-2); font-family: var(--font-en); font-size: 16px; }
 .sp-take { display: flex; flex-basis: 100%; flex-direction: column; gap: 6px; min-width: 0; }
 .sp-take audio { width: 100%; max-width: 480px; }
+.sp-asr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .sp-take .w-stats { margin: 0; }
 .sp-take > p { margin: 0; }
 .sp-transcript { padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); font-family: var(--font-en); font-size: 16px; line-height: 1.55; }

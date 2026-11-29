@@ -1,0 +1,10 @@
+English transcription model: Xenova/whisper-base.en, quantized ONNX conversion
+of OpenAI Whisper base.en, revision 95bf40a508535962c6483ead40270b2e32267508.
+https://huggingface.co/Xenova/whisper-base.en/tree/95bf40a508535962c6483ead40270b2e32267508
+https://github.com/openai/whisper
+
+Browser runtime: @xenova/transformers 2.17.2, distributed under Apache 2.0,
+including ONNX Runtime Web 1.14.0 and Hugging Face Jinja.
+https://www.npmjs.com/package/@xenova/transformers/v/2.17.2
+https://github.com/microsoft/onnxruntime
+See the license and notices files in this directory.

@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v6-mx1z3hnf'
+const CACHE = 'ielts-zh-vocab-v6-mx20c24z'
 const ASSETS = [
   './',
   'index.html',
@@ -52,6 +52,8 @@ const ASSETS = [
   'js/bank.js',
   'js/reading.js',
   'js/writing.js',
+  'js/speaking-asr.js',
+  'js/asr-worker.js',
   'js/speaking.js',
   'js/resources.js',
   'js/main.js',
@@ -79,6 +81,22 @@ self.addEventListener('fetch', (event) => {
   // The private reading bank (served only by the local server) is kept in IndexedDB, not here.
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.indexOf('/bank/') >= 0)
     return
+  // Transformers.js caches model files through the Cache API. The pinned runtime
+  // is also only fetched when needed and survives normal app cache rotations.
+  if (url.pathname.includes('/data/asr-en-v1/')) {
+    if (url.pathname.includes('/whisper-base.en/')) return
+    event.respondWith((async () => {
+      const cache = await caches.open('speaking-runtime-v1')
+      const hit = await cache.match(req)
+      if (hit) return hit
+      const res = await fetch(req)
+      if (res.ok) {
+        try { await cache.put(req, res.clone()) } catch { /* Storage may be full. */ }
+      }
+      return res
+    })())
+    return
+  }
   event.respondWith(
     // Revalidate with the server so a new deployment shows up on the next open.
     fetch(req, { cache: 'no-cache' })

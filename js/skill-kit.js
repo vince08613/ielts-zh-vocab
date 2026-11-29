@@ -104,12 +104,101 @@
   K.canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)
   K.canTranscribe = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition)
 
+  // Start native recognition inside the recording gesture. Waiting for the microphone
+  // permission promise first can lose transient user activation on mobile browsers.
+  function startRecognition(transcribe, lang, onText, onStatus) {
+    let previous = ''
+    let current = ''
+    const transcript = () => [previous, current].filter(Boolean).join(' ')
+    let sr = null
+    let stopped = false
+    let active = false
+    let restart
+    let emptyEnds = 0
+    let ended
+    let issue = transcribe ? 'unsupported' : 'off'
+    const report = code => {
+      issue = code
+      onStatus?.(code)
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (transcribe && SR) {
+      try {
+        sr = new SR()
+        sr.lang = lang
+        sr.continuous = true
+        sr.interimResults = true
+        const listen = () => {
+          try {
+            sr.start()
+            active = true
+            report('')
+          } catch {
+            report('start-failed')
+          }
+        }
+        sr.onresult = ({ results }) => {
+          // Results are a snapshot of this listening session. A later final can
+          // replace an interim hypothesis, including after the user presses Stop.
+          current = Array.from(results, r => r[0]?.transcript.trim()).filter(Boolean).join(' ')
+          onText?.(transcript())
+        }
+        sr.onerror = ({ error }) => {
+          if (error !== 'no-speech' && !(stopped && error === 'aborted')) report(error)
+        }
+        sr.onend = () => {
+          active = false
+          emptyEnds = current ? 0 : emptyEnds + 1
+          previous = transcript()
+          current = ''
+          if (stopped) return ended?.()
+          if (issue) return
+          if (emptyEnds >= 3) return report('no-speech')
+          restart = setTimeout(listen, 220)
+        }
+        listen()
+      }
+      catch (e) {
+        sr = null
+        report('start-failed')
+      }
+    }
+    async function stop() {
+      stopped = true
+      clearTimeout(restart)
+      const lastResult = new Promise(resolve => {
+        if (!active) return resolve()
+        const deadline = setTimeout(resolve, 3000)
+        ended = () => { clearTimeout(deadline); resolve() }
+        try { sr.stop() } catch { ended() }
+      })
+      await lastResult
+      if (sr) {
+        sr.onresult = sr.onerror = sr.onend = null
+        if (active) { try { sr.abort() } catch {} }
+      }
+    }
+    return { enabled: !!sr, text: transcript, get issue() { return issue }, stop }
+  }
+
   /**
    * Start recording (and live transcription when asked and supported).
    * Resolves to a handle { stop(): Promise<{ url, blob, type, transcript, secs }> } or rejects.
    */
-  K.record = async ({ transcribe = true, lang = 'en-GB', onText } = {}) => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  K.record = async ({ transcribe = true, lang = 'en-GB', onText, onStatus, signal } = {}) => {
+    const streamRequest = navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true } })
+    const live = startRecognition(transcribe, lang, onText, onStatus)
+    let ending
+    const stopListening = () => (ending ||= live.stop())
+    signal?.addEventListener('abort', stopListening, { once: true })
+    let stream
+    try { stream = await streamRequest } catch (error) { await stopListening(); throw error }
+    finally { signal?.removeEventListener('abort', stopListening) }
+    if (signal?.aborted) {
+      stream.getTracks().forEach(t => t.stop())
+      await stopListening()
+      throw new DOMException('Capture cancelled', 'AbortError')
+    }
     const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
     const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || ''
     const chunks = []
@@ -121,76 +210,24 @@
       rec.start(1000)
     } catch (err) {
       stream.getTracks().forEach(t => t.stop())
+      await live.stop()
       throw err
     }
-    let finalText = ''
-    let interim = ''
-    let sr = null
-    let stopped = false
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (transcribe && SR) {
-      try {
-        sr = new SR()
-        sr.lang = lang
-        sr.continuous = true
-        sr.interimResults = true
-        sr.onresult = (e) => {
-          interim = ''
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            const r = e.results[i]
-            if (r.isFinal)
-              finalText += `${r[0].transcript.trim()} `
-            else
-              interim += r[0].transcript
-          }
-          if (onText)
-            onText((finalText + interim).trim())
-        }
-        // Recognition stops by itself after silence on some browsers: restart while recording.
-        sr.onend = () => {
-          if (!stopped) {
-            try {
-              sr.start()
-            }
-            catch (e) {}
-          }
-        }
-        sr.onerror = (e) => {
-          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-            stopped = true
-            if (onText)
-              onText(null)
-          }
-        }
-        sr.start()
-      }
-      catch (e) {
-        sr = null
-      }
+    let finishing
+    async function finish() {
+      const secs = (Date.now() - started) / 1000
+      const lastResult = live.stop()
+      await new Promise(resolve => {
+        rec.onstop = resolve
+        if (rec.state === 'inactive') resolve()
+        else rec.stop()
+      })
+      stream.getTracks().forEach(t => t.stop())
+      await lastResult
+      const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })
+      return { blob, url: URL.createObjectURL(blob), type: blob.type, transcript: live.text(), issue: live.issue, secs }
     }
-    return {
-      transcribing: !!sr,
-      stop: () => new Promise((resolve) => {
-        stopped = true
-        const endedAt = Date.now()
-        if (sr) {
-          try {
-            sr.stop()
-          }
-          catch (e) {}
-        }
-        rec.onstop = () => {
-          stream.getTracks().forEach(t => t.stop())
-          const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })
-          // Give the recogniser a moment to deliver its last result.
-          setTimeout(() => resolve({ blob, url: URL.createObjectURL(blob), type: blob.type, transcript: (finalText + interim).trim(), secs: (endedAt - started) / 1000 }), sr ? 600 : 0)
-        }
-        if (rec.state !== 'inactive')
-          rec.stop()
-        else
-          rec.onstop()
-      }),
-    }
+    return { get issue() { return live.issue }, transcribing: live.enabled, stop: () => (finishing ||= finish()) }
   }
 
   /* ---------- answer sheet for the learner's own papers ---------- */

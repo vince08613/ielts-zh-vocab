@@ -32,11 +32,24 @@
   const firstTakes = new Map()
   let captureVersion = 0
   let starting = false
+  let permissionRequest = null
+  let micFailure = null
   const goals = ['把理由说清楚', '补一个具体例子', '改一处停顿或重音']
 
   const history = () => K.get('spk', [])
   const words = t => (t ? t.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).length : 0)
   const say = text => V.say(text, { rate: 0.95 })
+  const liveMessages = {
+    'not-allowed': '浏览器未允许实时语音识别。',
+    'service-not-allowed': '浏览器未开放实时识别服务。',
+    'audio-capture': '实时识别服务未取得麦克风声音。',
+    'network': '实时语音服务连接失败。',
+    'language-not-supported': '实时语音服务不支持当前英语口音。',
+    'no-speech': '实时识别没有听到语音。',
+    'unsupported': '这个浏览器没有实时英文转写。',
+    'off': '实时转写已关闭。',
+  }
+  const issueText = issue => liveMessages[issue] || '实时识别已中断。'
 
   function fillersOf(t) {
     const lower = String(t || '').toLowerCase().replace(/[^a-z']+/g, ' ').trim()
@@ -60,30 +73,45 @@
     if (starting) return
     const version = ++captureVersion
     starting = true
+    micFailure = null
     if (rec) await stopRec()
     if (version !== captureVersion) return
     V.stopSpeech()
+    permissionRequest = new AbortController()
     let handle
     try {
       liveText = ''
       handle = K.canRecord()
         ? await K.record({
           transcribe: K.get('spk:transcribe', true),
+          signal: permissionRequest.signal,
           lang: V.store.settings.accent,
           onText: (t) => {
             if (version !== captureVersion) return
-            liveText = t == null ? '' : t
+            liveText = t
             const box = body && body.querySelector('#sp-live')
             if (box)
-              box.textContent = t == null ? '语音识别不可用，只录音' : t
+              box.textContent = t
+          },
+          onStatus: code => {
+            if (version !== captureVersion) return
+            const box = body?.querySelector('#sp-rec-status')
+            if (box) box.textContent = code ? issueText(code) + '录音继续。' : '正在听英文…'
           },
         })
         : timerOnly()
     }
     catch (e) {
       if (version !== captureVersion) return
-      V.toast(e && e.name === 'NotAllowedError' ? '没有麦克风权限：请在浏览器设置里允许本网站使用麦克风' : '无法开始录音，改为只计时')
-      handle = timerOnly()
+      const reasons = {
+        NotAllowedError: '请在浏览器的网站设置中允许使用麦克风，然后再点录音。',
+        NotFoundError: '没有找到麦克风。请连接麦克风后重试。',
+        NotReadableError: '无法读取麦克风。请检查输入设备，关闭占用它的应用后重试。',
+      }
+      micFailure = { key, text: reasons[e?.name] || '录音没有启动。请检查麦克风后重试。' }
+      permissionRequest = null
+      starting = false
+      return renderBody()
     }
     if (version !== captureVersion) {
       const discarded = await handle.stop()
@@ -91,6 +119,7 @@
       return
     }
     starting = false
+    permissionRequest = null
     rec = { handle, key, label, started: Date.now(), limit, autoStop }
     renderBody()
   }
@@ -99,23 +128,62 @@
     if (!rec)
       return
     const r = rec
-    rec = null
+    if (r.finishing) return r.finishing
     if (r.stopTick)
       r.stopTick()
-    const out = await r.handle.stop()
+    r.finishing = r.handle.stop().then(out => saveTake(r, out)).finally(() => {
+      if (rec === r) rec = null
+      if (V.isView('speaking')) renderBody()
+    })
+    const stop = body?.querySelector('[data-act="sp-stop"]')
+    if (stop) { stop.disabled = true; stop.querySelector('span').textContent = '正在保存…' }
+    return r.finishing
+  }
+
+  function saveTake(r, out) {
     const prev = takes.get(r.key)
     if (prev?.url && prev !== firstTakes.get(r.key)) URL.revokeObjectURL(prev.url)
     const n = words(out.transcript)
     const take = {
-      at: Date.now(), url: out.blob?.size ? out.url : '', type: out.type, secs: out.secs, transcript: out.transcript, words: n,
+      id: K.id(), at: Date.now(), blob: out.blob, url: out.blob?.size ? out.url : '', type: out.type, secs: out.secs, transcript: out.transcript, words: n, issue: out.issue,
       wpm: n && out.secs >= 8 ? Math.round(n / (out.secs / 60)) : null,
       fillers: fillersOf(out.transcript), transcribed: r.handle.transcribing, timerOnly: !!r.handle.timerOnly,
     }
     if (!take.url && out.url) URL.revokeObjectURL(out.url)
     if (!firstTakes.has(r.key) && take.url) firstTakes.set(r.key, take)
     takes.set(r.key, take)
-    K.set('spk', history().concat({ at: Date.now(), key: r.key, label: r.label, secs: Math.round(out.secs), words: n, wpm: take.wpm, fillers: take.fillers.reduce((a, [, c]) => a + c, 0), transcript: out.transcript }).slice(-200))
+    K.set('spk', history().concat({ id: take.id, at: take.at, key: r.key, label: r.label, secs: Math.round(out.secs), ...textStats(take) }).slice(-200))
+    if (take.url && V.speakingAsr.supported() && K.get('spk:autoAsr', false)) refine(take)
+  }
+
+  function textStats(take) {
+    return { words: take.words, wpm: take.wpm, fillers: take.fillers.reduce((a, [, c]) => a + c, 0), transcript: take.transcript }
+  }
+
+  async function refine(take) {
+    if (!take?.blob || take.processing || take.refined) return
+    take.processing = true
+    take.asrStatus = '正在准备录音…'
     if (V.isView('speaking')) renderBody()
+    try {
+      const text = await V.speakingAsr.run(take.blob, message => {
+        take.asrStatus = message
+        body?.querySelectorAll('[data-asr-status="' + take.id + '"]').forEach(el => { el.textContent = message })
+      })
+      take.original = take.transcript
+      take.transcript = text
+      take.words = words(text)
+      take.wpm = take.secs >= 8 ? Math.round(take.words * 60 / take.secs) : null
+      take.fillers = fillersOf(text)
+      take.refined = take.transcribed = true
+      take.asrStatus = ''
+      K.set('spk', history().map(h => h.id === take.id ? { ...h, ...textStats(take), original: take.original, source: 'whisper-base.en' } : h))
+    } catch (err) {
+      take.asrStatus = err.message || '转写失败，可以重试。'
+    } finally {
+      take.processing = false
+      if (V.isView('speaking')) renderBody()
+    }
   }
 
   function judgeLength(secs, part) {
@@ -134,8 +202,12 @@
     return `<div class="sp-take">
       ${take.url ? `<audio controls preload="metadata" src="${take.url}"></audio>` : ''}
       <div class="w-stats"><span class="${lv === 'warn' ? 'warn' : ''}">时长 <b>${K.clock(take.secs)}</b>${msg ? ` · ${esc(msg)}` : ''}</span>
-        ${take.transcribed ? `<span>识别到 <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
-      ${take.transcribed ? (take.transcript ? `<p class="sp-transcript" lang="en">${esc(take.transcript)}</p>` : '<p class="muted">没有识别到语音</p>') : `<p class="muted">${take.timerOnly ? '这个浏览器不能录音，只记录了时长。' : '这个浏览器不支持语音识别，可以回放录音自己检查。'}</p>`}
+        ${take.transcript ? `<span>${take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
+      ${take.transcript ? `<p class="sp-transcript" lang="en">${esc(take.transcript)}</p>` : ''}
+      ${take.original && take.original !== take.transcript ? `<details><summary>查看实时转写原稿</summary><p lang="en">${esc(take.original)}</p></details>` : ''}
+      ${!take.refined && (take.issue || !take.transcript) ? `<p class="muted">${take.timerOnly ? '本次只计时。请检查网站的麦克风权限再录音。' : take.issue ? issueText(take.issue) : '实时转写没有返回文字。'}</p>` : ''}
+      ${take.url && !take.refined && V.speakingAsr.supported() ? `<div class="sp-asr"><button type="button" class="btn" data-act="sp-refine" data-id="${take.id}" ${take.processing ? 'disabled' : ''}>${icon('audio-lines')}<span>${take.processing ? '精听转写中' : '用原录音精听转写'}</span></button>
+        <small class="muted" role="status" data-asr-status="${take.id}">${esc(take.asrStatus || '首次约 90 MB，在本机识别英文。')}</small></div>` : ''}
       ${fill ? `<div class="sp-fillers"><span class="label">口头禅</span><span class="chips">${fill}</span></div>` : ''}</div>`
   }
 
@@ -148,7 +220,8 @@
     if (rec && rec.key === key) {
       return `<div class="sp-rec live"><button type="button" class="sp-recbtn on" data-act="sp-stop">${icon('square')}<span>停止</span></button>
         <span class="sh-timer">${icon('timer')}<span id="sp-rec-clock"></span></span>
-        ${rec.handle.transcribing ? `<p id="sp-live" class="sp-live" lang="en" aria-live="polite">${esc(liveText)}</p>` : `<span class="muted">${rec.handle.timerOnly ? '只计时' : '录音中'}</span>`}</div>`
+        <span id="sp-rec-status" class="muted" role="status">${rec.handle.timerOnly ? '只计时' : rec.handle.issue ? issueText(rec.handle.issue) + '录音继续。' : '正在听英文…'}</span>
+        ${rec.handle.transcribing ? `<p id="sp-live" class="sp-live" lang="en" aria-live="polite">${esc(liveText)}</p>` : ''}</div>`
     }
     const take = takes.get(key)
     const first = firstTakes.get(key)
@@ -159,6 +232,7 @@
     const controls = take?.url ? '<div class="sp-revision"><label>再录一次时，想改哪一点？<select class="text-input" aria-label="改进目标" data-sp-goal="'+esc(key)+'"><option value="">选择一项</option>'+goals.map(g=>'<option '+(goal===g?'selected':'')+'>'+g+'</option>').join('')+'</select></label>'+comparison+
       (canCount ? '<button type="button" class="btn" data-act="sp-credit" data-key="'+esc(key)+'" '+(credited?'disabled':'')+'>'+(credited?'今天已计入这道题':'我已完整回答，计入今天')+'</button>' : '')+'</div>' : ''
     return `<div class="sp-rec"><button type="button" class="sp-recbtn" data-act="sp-rec" data-key="${esc(key)}" data-part="${part}" data-limit="${limit || 0}" data-label="${esc(label)}" data-auto="${autoStop ? 1 : 0}">${icon('mic')}<span>${take ? '重新录' : '录音回答'}</span></button>
+      ${micFailure?.key === key ? `<p role="alert">${esc(micFailure.text)}</p>` : ''}
       ${take ? takeHtml(take, part) + controls : ''}</div>`
   }
 
@@ -217,7 +291,8 @@
   function optionsHtml() {
     if (!K.canRecord())
       return `<p class="sk-note">${icon('info')}<span>这个浏览器不能录音，作答时只计时。</span></p>`
-    return `<div class="sp-opts"><label class="sh-check"><input type="checkbox" data-act="sp-transcribe"${K.get('spk:transcribe', true) ? ' checked' : ''}${K.canTranscribe() ? '' : ' disabled'}><span>录音时实时转写${K.canTranscribe() ? '' : '（这个浏览器不支持）'}</span></label></div>`
+    return `<div class="sp-opts"><label class="sh-check"><input type="checkbox" data-act="sp-transcribe"${K.canTranscribe() && K.get('spk:transcribe', true) ? ' checked' : ''}${K.canTranscribe() ? '' : ' disabled'}><span>录音时实时转写${K.canTranscribe() ? '' : '（当前浏览器不支持）'}</span></label>
+      ${V.speakingAsr.supported() ? `<label class="sh-check"><input type="checkbox" data-act="sp-auto-asr"${K.get('spk:autoAsr', false) ? ' checked' : ''}><span>录完自动精听转写（英文模型首次约 90 MB）</span></label>` : ''}</div>`
   }
 
   function p2Run() {
@@ -274,7 +349,7 @@
   }
 
   function pronHtml() {
-    return `<ul class="pr-list">${S.pronunciation.map((p, i) => {
+    return `${optionsHtml()}<ul class="pr-list">${S.pronunciation.map((p, i) => {
       const take = takes.get(`pron:${i}`)
       return `<li class="panel pr-item"><div class="pr-head"><b>${esc(p.point)}</b></div><p>${esc(p.detail)}</p>
         <div class="pr-drill"><button type="button" class="icon-btn" data-act="sp-saypr" data-i="${i}" title="听示范" aria-label="听示范">${icon('volume-2')}</button><span lang="en">${esc(p.drill)}</span></div>
@@ -335,7 +410,7 @@
     if (flow && flow.part === 'p2' && flow.stage === 'prep' && tab === 'p2')
       startPrepClock()
     const clock = body.querySelector('#sp-rec-clock')
-    if (rec && clock) {
+    if (rec && !rec.finishing && clock) {
       const r = rec
       r.stopTick = K.ticker(clock, r.started, r.limit, (used) => {
         if (r.autoStop && r.limit && used >= r.limit && rec === r)
@@ -355,6 +430,8 @@
 
   function cancelPending() {
     captureVersion++
+    permissionRequest?.abort()
+    permissionRequest = null
     starting = false
   }
 
@@ -439,6 +516,8 @@
         return window.scrollTo(0, 0)
       case 'sp-rec':
         return startRec(el.dataset.key, Number(el.dataset.limit), el.dataset.label, el.dataset.auto === '1')
+      case 'sp-refine':
+        return refine([...takes.values(), ...firstTakes.values()].find(t => t.id === el.dataset.id))
       case 'sp-credit': {
         if (!mayCount(el.dataset.key, takes.get(el.dataset.key)) || V.daily.credited('speak',el.dataset.key)) return
         V.daily.mark('speak', 1, el.dataset.key)
@@ -481,6 +560,8 @@
           if (e.target.dataset.spGoal) K.set('spk:goal:'+e.target.dataset.spGoal, e.target.value)
           if (e.target.dataset.act === 'sp-transcribe')
             K.set('spk:transcribe', e.target.checked)
+          if (e.target.dataset.act === 'sp-auto-asr')
+            K.set('spk:autoAsr', e.target.checked)
         },
       })
     },
