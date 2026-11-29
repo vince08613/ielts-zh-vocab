@@ -197,8 +197,7 @@
         <button type="button" class="btn" data-act="wv-start" data-kind="wrong"${wrongN ? '' : ' disabled'}>${icon('book-x')}<span>没记住的 ${wrongN}</span></button><span class="spacer"></span>
         <span class="muted">记住 ${knownN} / ${all.length}</span></div>
       <ul class="sd-groups">${rows}</ul>
-      <p class="muted ho-src">来源：《雅思写作词汇手册》，经老师 / 机构同意公开。</p>
-      <p class="sk-note">${icon('info')}<span>看中文写出英文语料，常见搭配可以一起写（promote equality 也算对），英美拼写都算。写错的语料隔 4 条再出，同一组里最多再出 3 遍；写对后按 1、3、7、15、30、60 天复习。用了首字母提示的不算独立写对。</span></p></div>`
+      <p class="muted ho-src">来源：《雅思写作词汇手册》，经老师 / 机构同意公开。</p></div>`
   }
 
   function browseHtml() {
