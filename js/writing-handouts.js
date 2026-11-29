@@ -1,4 +1,4 @@
-/* 写作 · 题型讲义: the four Task 2 handouts (观点 / 讨论 / 利弊 / 报告) from the private pack.
+/* 写作 · 题型讲义: the four Task 2 handouts (观点 / 讨论 / 利弊 / 报告) from the writing pack.
    For each: the paragraph templates (and the handout's own structure charts), model essays with
    paragraph roles, key phrases, corrections and a recall mode that blanks the key phrases, the
    handout notes, and a short drill on the templates. Wrong answers come back later in the run. */
@@ -62,7 +62,8 @@
         <button type="button" class="btn primary" data-act="p-write" data-id="${p.id}">${icon('pen-line')}<span>按模板写</span></button></div></li>`
     }).join('')
     return `${charts}<div class="pc-grid">${cards}</div>
-      <h3 class="section-title">用这个结构写一篇</h3><ul class="sh-list ho-prompts">${rows}</ul>`
+      <h3 class="section-title">用这个结构写一篇</h3><ul class="sh-list ho-prompts">${rows}</ul>
+      <p class="muted ho-src">来源：${esc(h.file)}，经老师 / 机构同意公开。</p>`
   }
 
   function markEssay(h, text, fixes, pi) {

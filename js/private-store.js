@@ -1,14 +1,15 @@
-/* Private pack: the writing handouts (观点 / 讨论 / 利弊 / 报告) and the writing-vocabulary handbook.
-   They are class materials for personal use, so they are not part of the published site: the
-   local server serves the pack at /bank/ (tools/build-private.mjs), and on another device it is
-   imported from a file. Kept in its own IndexedDB database, not in the progress export.
-   An imported file is untrusted: only plain strings, numbers and inline raster images are kept. */
+/* Writing pack: the writing handouts (观点 / 讨论 / 利弊 / 报告) and the writing-vocabulary handbook,
+   published with the teacher's / institution's permission (data/writing-pack.json, built by
+   tools/build-private.mjs). Loaded after the first render and kept in its own IndexedDB database,
+   so it also works offline; not part of the progress export. A file can still be imported (for
+   example the all-in-one file that also carries the private reading bank).
+   Loaded or imported data is untrusted: only plain strings, numbers and inline raster images are kept. */
 (function () {
   'use strict'
   const V = window.VocabApp
   const { esc, icon } = V
   const NAME = 'ielts-private'
-  const URL = 'bank/ielts-private.json'
+  const URL = 'data/writing-pack.json'
   let pack = null
   let dbP = null
   const listeners = []
@@ -180,22 +181,41 @@
     changed()
   }
 
-  /** Shown where private material would be. what: e.g. '讲义'. */
+  /** Shown where the pack would be when it could not be loaded yet (first open without a network). */
   function emptyHtml(what) {
     return `<div class="panel bk-empty priv-empty"><h3>${icon('lock')}<span>${esc(what)}还没有载入</span></h3>
-      <p>${esc(what)}来自课堂讲义，只供自己学习，所以不放在公开网址上，只保存在你自己的设备里。</p>
-      <ol><li>在电脑上用本机网址（<code>node tools/serve.mjs</code>）打开时会自动载入。</li>
-        <li>在 iPad 等其他设备上：把 <code>雅思自用资料/ielts-bank/ielts-private-all.json</code> 存到“文件”App，再点下面的按钮选它。这个文件同时包含讲义、写作词汇和阅读题库，导入一次就行。</li></ol>
-      <div class="sk-actions"><label class="btn primary file-pick">${icon('upload')}<span>导入私人资料</span><input type="file" accept="application/json,.json" data-act="priv-file" aria-label="导入私人资料"></label></div></div>`
+      <p>联网打开时会自动载入（约 600 KB），之后离线也能用。</p>
+      <div class="sk-actions"><button type="button" class="btn primary" data-act="priv-reload">${icon('rotate-ccw')}<span>重新载入</span></button>
+        <label class="btn file-pick">${icon('upload')}<span>从文件导入</span><input type="file" accept="application/json,.json" data-act="priv-file" aria-label="从文件导入讲义和写作词汇"></label></div></div>`
   }
 
-  // A picker anywhere on the page (empty states, settings) imports through here.
+  async function reload() {
+    V.toast('正在载入…')
+    let state
+    try {
+      state = await fromServer()
+    }
+    catch (e) {
+      state = 'none'
+    }
+    if (state === 'loaded')
+      changed()
+    V.toast(state === 'none' ? '载入失败，检查网络后再试' : '讲义和写作词汇已是最新')
+    if (V.rerender)
+      V.rerender()
+  }
+
+  // A picker or a reload button anywhere on the page (empty states, settings) works through here.
   document.addEventListener('change', (e) => {
     const el = e.target
     if (el && el.dataset && el.dataset.act === 'priv-file' && el.files && el.files[0]) {
       importFile(el.files[0])
       el.value = ''
     }
+  })
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-act="priv-reload"]'))
+      reload()
   })
 
   const ready = (typeof indexedDB === 'undefined' ? Promise.resolve(null) : load()).catch(() => null)
@@ -211,6 +231,7 @@
     importFile,
     clear,
     fromServer,
+    reload,
     emptyHtml,
     onChange: fn => listeners.push(fn),
     cleanPack,

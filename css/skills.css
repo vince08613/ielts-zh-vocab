@@ -741,6 +741,7 @@ html.focus .focus-bar { margin-left: auto; }
 .ho-chart figcaption { padding-top: 6px; color: #3f4857; font-size: 13px; text-align: center; }
 .ho-prompts .sh-name b { font-family: var(--font-en); font-size: 15px; font-weight: 500; }
 .ho-etitle { min-width: 0; overflow-wrap: anywhere; }
+.ho-src { margin: 14px 0 0; font-size: 13px; }
 .ho-sibs { margin-bottom: 10px; }
 .pc-role.r-reason, .pc-role.r-own, .pc-role.r-viewB { background: var(--right-soft); color: var(--right-ink); }
 .pc-role.r-viewA { background: var(--z2e-soft); color: var(--z2e); }

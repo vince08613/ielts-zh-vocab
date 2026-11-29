@@ -56,7 +56,7 @@
     return {
       key: t.key, name: t.name, icon: t.icon, locked,
       done: n >= t.target,
-      detail: locked ? '需要先导入私人资料' : `${Math.min(n, t.target)} / ${t.target} ${t.unit}`,
+      detail: locked ? '联网后自动载入' : `${Math.min(n, t.target)} / ${t.target} ${t.unit}`,
       progress: n > t.target ? `今天已做 ${n} ${t.unit}` : '',
       mins: Math.max(0, t.target - n) * t.min,
       pct: Math.min(1, n / t.target),
@@ -114,7 +114,7 @@
     // Keep the plan editor open while ticking several boxes.
     const editing = !!(root.querySelector('.td-edit') || {}).open
     const all = items()
-    // A task that needs the private pack is listed, but never the next step until it is imported.
+    // A task that needs the writing pack is listed, but never the next step until it is loaded.
     const list = all.filter(x => !x.locked)
     const next = list.find(x => !x.done)
     const doneN = list.filter(x => x.done).length
@@ -126,7 +126,7 @@
       if (x.locked) {
         return `<li class="td-row locked"><span class="td-ic">${icon('lock')}</span>
         <div class="td-name"><b>${esc(x.name)}</b><span class="muted">${esc(x.detail)}</span></div><span class="td-min muted">未载入</span>
-        <button type="button" class="btn ghost" data-act="td-run" data-i="${i}">${icon('upload')}<span>导入</span></button></li>`
+        <button type="button" class="btn ghost" data-act="priv-reload">${icon('rotate-ccw')}<span>载入</span></button></li>`
       }
       return `<li class="td-row${x.done ? ' done' : ''}${isNext ? ' next' : ''}">
         <span class="td-ic">${icon(x.done ? 'circle-check' : x.icon)}</span>

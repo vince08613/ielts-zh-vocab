@@ -302,17 +302,18 @@
     el.modal.querySelector('[data-act="close"]').focus()
   }
 
-  // Private materials (handouts, writing vocabulary, reading bank): status, import, delete.
+  // The writing pack (handouts, writing vocabulary): status and reload; the private reading bank
+  // (or the all-in-one file) is imported from a file.
   function privHtml() {
     const p = V.priv && V.priv.get()
     const state = p
       ? `已载入：讲义 ${p.handouts.length} 份，写作词汇 ${p.wvocab.reduce((n, t) => n + t.phrases.length, 0)} 条`
-      : '还没有载入'
-    return `<div class="field"><span class="label">私人资料</span>
-        <p class="muted priv-state">${state}。讲义、写作词汇手册和阅读题库只存在本设备，不在公开网址上。</p>
+      : '还没有载入，联网后会自动载入'
+    return `<div class="field"><span class="label">讲义和写作词汇</span>
+        <p class="muted priv-state">${state}。</p>
         <div class="row-actions wrap">
-          <label class="btn file-pick">${icon('upload')}<span>导入文件</span><input type="file" accept="application/json,.json" data-act="priv-file" aria-label="导入私人资料"></label>
-          ${p ? `<button type="button" class="btn danger" data-act="priv-clear">${icon('trash-2')}<span>删除讲义和词汇</span></button>` : ''}
+          <button type="button" class="btn" data-act="priv-reload">${icon('rotate-ccw')}<span>重新载入</span></button>
+          <label class="btn file-pick">${icon('upload')}<span>导入阅读题库文件</span><input type="file" accept="application/json,.json" data-act="priv-file" aria-label="导入阅读题库文件"></label>
         </div></div>`
   }
 
@@ -378,12 +379,6 @@
       exportData()
     else if (act === 'import')
       el.file.click()
-    else if (act === 'priv-clear' && window.confirm('删除本设备上的讲义和写作词汇？练习记录会保留，以后可以重新导入。')) {
-      V.priv.clear().then(() => {
-        renderSettings()
-        V.rerender()
-      })
-    }
     else if (act === 'reset' && window.confirm('清除全部学习记录？此操作无法撤销，建议先导出备份。')) {
       store.resetAll()
       V.db.clearAll().then(() => {
