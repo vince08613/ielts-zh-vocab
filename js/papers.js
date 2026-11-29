@@ -1,0 +1,378 @@
+/* Cambridge reading desk. UI state is private to the current browser profile. */
+(function () {
+  'use strict'
+  const V = window.VocabApp
+  const { kit: K, esc, paperModel: M, paperLibrary: L } = V
+  const reasons = ['定位错段','没看懂同义替换','漏看限定词','混淆 False 和 Not Given','拼写或字数','其他']
+  let body, run, paper, timer, ready = false, epoch = 0, selection, keyPaper
+  let active = false
+  const plan = () => K.get('paper:plan', {})
+  const index = () => K.get('paper:attempts', [])
+  const due = () => M.due(plan())
+  const saved = id => K.get('paper:try:' + id, null)
+  const save = () => { if (run) K.set('paper:try:' + run.id, run) }
+  const keyFor = id => K.get('paper:keys:' + id, {})
+  const current = () => paper.questions.find(q => q.n === run.n)
+  const review = () => run.review[run.n] ||= {}
+  const match = (a,b) => !!V.answers.match(a,b)
+  const button = (act, label, attr = '', primary = false) =>
+    '<button type="button" class="btn' + (primary ? ' primary' : '') + '" data-paper="' + act + '" ' + attr + '>' + esc(label) + '</button>'
+  const ref = p => '剑' + p.book + ' · Test ' + p.test + ' · Passage ' + p.part
+  const title = p => p.title || ref(p)
+  function listingTitle(p) {
+    if (p.title) return p.title
+    const first=p.paras.find(x=>x.text)?.text || ''
+    return first ? first.slice(0,82)+(first.length>82?'…':'') : ref(p)
+  }
+  function getPaper(id) {
+    if (!id.endsWith('-loc')) return L.papers.get(id)
+    const p = L.papers.get(id.slice(0,-4))
+    return p && { ...p, id, questions: p.locate || [], localDrill: true }
+  }
+  function pauseClock() {
+    if (timer) timer()
+    timer = null
+    if (run?.since) { run.elapsed += Date.now() - run.since; run.since = 0; save() }
+  }
+  function clock() {
+    if (timer) timer()
+    timer = null
+    const el = body?.querySelector('[data-clock]')
+    if (!el || !active || document.hidden || run.phase !== 'run') return
+    if (!run.since) { run.since = Date.now(); save() }
+    timer = K.ticker(el, run.since - run.elapsed, 0)
+  }
+  function leave() {
+    active = false
+    epoch++
+    pauseClock()
+    selection = null
+  }
+  window.addEventListener('pagehide', pauseClock)
+  document.addEventListener('visibilitychange', () => {
+    if (!active) return
+    if (document.hidden) pauseClock()
+    else if (run) clock()
+    else if (!keyPaper) home()
+  })
+  function home() {
+    pauseClock()
+    run = paper = keyPaper = selection = null
+    K.set('paper:open', null)
+    const lib = [...L.papers.values()].sort((a,b) => b.book-a.book || a.test-b.test || a.part-b.part)
+    const books = [...new Set(lib.map(p => p.book))]
+    let book = K.get('paper:book',books[0])
+    if (!books.includes(book)) book = books[0]
+    const record = index()
+    const file = '<label class="btn file-pick">导入私人题包<input type="file" accept=".json,application/json" data-paper-file aria-label="导入私人题包"></label>'
+    const history = record.map(a => {
+      const p = getPaper(a.paper)
+      if (!p) return ''
+      return '<li class="sh-row"><span>' + esc(ref(p)) + (p.localDrill ? ' · 定位' : ' · 原题') + ' · ' + K.date(a.at) + '</span>' +
+        button('resume',a.phase === 'run' ? '继续做题' : '继续复盘','data-id="' + esc(a.id) + '"') + '</li>'
+    }).reverse()
+    const rows = lib.filter(p => p.book === book).map(p => {
+      const attr = 'data-id="'+esc(p.id)+'"'
+      const keys = keyFor(p.id)
+      const missing = p.questions.filter(q => !(keys[q.n] || q.keys).length).length
+      return '<li class="sh-row"><div class="sh-name"><b>'+esc(listingTitle(p))+'</b><span class="muted">'+ref(p)+' · '+
+        (p.questions.length ? p.questions.length+' 道原题'+(missing ? ' · '+missing+' 题待补答案' : '') : '待补原书题页')+
+        (p.issues.length ? ' · '+esc(p.issues.join('、')) : '')+'</span></div><div class="row-actions">'+
+        (p.questions.length ? button('start','做原题',attr,true) + button('keys','补答案表',attr) : '')+
+        (p.locate?.length ? button('start','原文定位练习','data-id="'+p.id+'-loc"') : '')+
+        (!p.questions.length && !p.locate?.length ? button('start','读原文',attr) : '')+'</div></li>'
+    }).join('')
+    const clips = K.get('paper:clips',[])
+    body.innerHTML = '<div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">'+
+      (lib.length ? lib.length+' 篇原文 · '+lib.reduce((a,p)=>a+p.questions.length,0)+' 道原书题 · 保存于此浏览器' :
+        '在本设备选择 cambridge-reading.json，导入后即可开始。')+'</span></div>'+file+'</div>'+
+      '<div class="sk-actions">'+button('due','今日重练 · '+due().length+' 题')+
+      (books.length ? '<label>选择册数 <select class="text-input" data-book>'+books.map(b=>'<option '+(b===book?'selected':'')+' value="'+b+'">剑桥 '+b+'</option>').join('')+'</select></label>' : '')+'</div>'+
+      (history.length ? '<details class="panel"><summary>练习记录 · '+history.length+'</summary><ul class="sh-list">'+history.join('')+'</ul></details>' : '')+
+      '<ul class="sh-list">'+rows+'</ul>'+
+      (clips.length ? '<details class="panel"><summary>表达收藏 · '+clips.length+'</summary>'+clips.map(c=>'<p><b>'+esc(c.from)+'</b> → '+esc(c.to)+'<br>'+esc(c.sentence)+'<br><small>'+esc(c.source)+'</small></p>').join('')+'</details>' : '')
+  }
+  function start(id, numbers, retry = false) {
+    const p = getPaper(id)
+    if (!p) return V.toast('请先导入对应题包')
+    const unfinished = index().slice().reverse().find(a => a.paper === id && a.phase === 'run' && a.retry === retry)
+    if (unfinished) return resume(unfinished.id)
+    pauseClock()
+    paper = p
+    const ns = numbers || p.questions.map(q => q.n)
+    run = { id:K.id(), paper:id, phase:'run', numbers:ns, n:ns[0], answers:{}, unsure:{}, elapsed:0, since:0,
+      pos:{}, marks:[], pane:'text', retry, at:Date.now() }
+    K.set('paper:attempts',index().concat({id:run.id,paper:id,at:run.at,phase:'run',retry}))
+    K.set('paper:open',run.id)
+    save()
+    draw()
+  }
+  function resume(id) {
+    pauseClock()
+    const next = saved(id)
+    const p = next && getPaper(next.paper)
+    if (!p) return home()
+    run = next
+    paper = p
+    run.since = 0
+    K.set('paper:open',id)
+    draw()
+  }
+  function beginDue() {
+    const list = due()
+    if (!list.length) return V.toast('今天没有到期的阅读题')
+    if (!getPaper(list[0].paper)) return V.toast('先导入这份记录对应的私人阅读题包')
+    const id = list[0].paper
+    start(id,list.filter(x=>x.paper===id).map(x=>x.n),true)
+  }
+  function input(q,value,disabled = false) {
+    const attr = ' data-response aria-label="第 '+q.n+' 题答案" '+(disabled?'disabled':'')
+    if (q.options.length) return '<select class="text-input"'+attr+'><option value="">请选择</option>'+
+      q.options.map(x=>'<option value="'+esc(x)+'" '+(value===x?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>'
+    return '<input class="text-input" autocomplete="off" spellcheck="false"'+attr+' value="'+esc(value || '')+'">'
+  }
+  function evidenceHtml(q,r) {
+    const f = run.first[q.n]
+    const w = q.why
+    return '<div class="panel paper-explanation"><b>'+ (f.keys.length ? '参考答案 · '+esc(f.keys.join(' / ')) : '未提供答案表 · 暂不计分')+'</b>'+
+      (w ? '<p><b>'+esc(w.keyword)+'</b> → <span lang="en">'+esc(w.phrase)+'</span></p><p>'+esc(w.detail)+'</p>'+button('jump','定位到 '+w.label+' 段') :
+        '<p>解析待核对。可保存你选中的证据和错因。</p>')+
+      '<p>首答 · '+esc(f.answer || '未答')+(f.ok===null?'':f.ok?'（正确）':'（未答对）')+'<br>二答 · '+esc(r.second?.answer || '未独立二答')+
+      (r.second ? r.second.ok===null?'（待补答案）':r.second.ok ? '（独立答对）' : '（仍需练习）' : '')+'</p></div>'
+  }
+  function questionHtml(q) {
+    const rev = run.phase==='review'
+    const r = rev ? review() : {}
+    const f = rev && run.first[q.n]
+    const instructions = paper.localDrill ? '从原文中找出对应这条中文线索的段落。' :
+      q.limit ? (q.limit===1?'ONE WORD ONLY':'NO MORE THAN '+(q.limit===3?'THREE':q.limit)+' WORDS') :
+      q.options.includes('NOT GIVEN') ? 'Choose TRUE, FALSE or NOT GIVEN.' : '根据原题选择答案。'
+    const plate = q.plate==null ? '' : '<details class="paper-plate" open><summary>原题页与选项</summary><button class="paper-zoom" type="button" data-paper="zoom" aria-label="放大原题页"><img src="'+paper.plates[q.plate]+'" alt="含第 '+q.n+' 题的完整原题图表与选项">放大原图</button></details>'
+    const result = !rev || (!r.second && !r.seen) ? '' : '<p class="muted">'+(f.unsure?'首答标记没把握 · ':'')+
+      (f.ok===null?'待补答案':f.ok?'首答正确':'首答未答对')+'</p>'
+    const second = r.second ? '<p>已保存独立二答 <b>'+esc(r.second.answer)+'</b> · '+
+      (r.second.ok===null?'待补答案':r.second.ok?'答对':'仍需练习')+'</p>' : ''
+    const entry = !rev ? input(q,run.answers[q.n])+ '<label class="sh-check"><input type="checkbox" data-unsure '+(run.unsure[q.n]?'checked':'')+'>没把握</label>' :
+      (!r.seen ? '<p>'+(r.evidence?'我的证据 · '+esc(r.evidence.text):(q.options.includes('NOT GIVEN')?'选中最相关的句子，检查题干的限定条件是否有依据，再点「记为本题证据」。':'先回原文选中证据句，再点「记为本题证据」。'))+'</p>'+
+        (r.second ? second : input(q,r.draft)+button('second','提交独立二答'))+button('reveal','看解析') : evidenceHtml(q,r))+
+      '<p>错因</p><div class="chips">'+reasons.map((s,i)=>'<button class="chip-btn" data-paper="reason" data-i="'+i+'" aria-pressed="'+(r.reason===s)+'">'+s+'</button>').join('')+'</div>'+
+      (r.seen ? '<details class="paper-pair"><summary>收藏表达</summary><label>题干表达<input class="text-input" data-pair="from" value="'+esc(r.from??q.why?.keyword??'')+'"></label><label>原文表达<input class="text-input" data-pair="to" value="'+esc(r.to??q.why?.phrase??'')+'"></label><label>原句<textarea class="text-input" data-pair="sentence">'+esc(r.sentence??(r.evidence?.text || sourceSentence(q)))+'</textarea></label>'+button('clip','保存表达')+'</details>' : '')
+    return '<div class="rd-group"><h3>第 '+q.n+' 题</h3>'+result+plate+'<p class="rd-instr">'+esc(instructions)+'</p><p lang="'+(paper.localDrill?'zh':'en')+'">'+esc(q.prompt)+'</p>'+entry+'</div>'
+  }
+  function sourceSentence(q) {
+    const w=q.why
+    if (!w) return ''
+    const p=paper.paras.find(x=>x.label===w.label)
+    const idx=p.text.indexOf(w.phrase), end=idx+w.phrase.length
+    const left=p.text.slice(0,idx).search(/[^.!?]*$/)
+    const right=/[.!?]$/.test(w.phrase) ? '' : p.text.slice(end).match(/^[^.!?]*[.!?]?/)[0]
+    return (p.text.slice(left,end)+right).trim()
+  }
+  function article() {
+    const rev = run.phase==='review'
+    const r = rev && run.review[run.n]
+    return paper.paras.map((p,i)=>{
+      const spans = rev ? [r?.evidence].filter(Boolean) : run.marks
+      const selected = spans.filter(m=>m.i===i).map(m=>[m.start,m.end])
+      let anchor = -1
+      if (rev && r?.seen && current()?.why?.label===p.label) {
+        const phrase = current().why.phrase
+        const start = p.text.indexOf(phrase)
+        anchor=start
+        selected.push([start,start+phrase.length])
+      }
+      selected.sort((a,b)=>a[0]-b[0])
+      let at=0, html=''
+      for (const [a,b] of selected) {
+        if (b<=at || a<0) continue
+        html+=esc(p.text.slice(at,Math.max(a,at)))+'<mark class="hl"'+(a<=anchor && anchor<b?' data-anchor':'')+'>'+esc(p.text.slice(Math.max(at,a),b))+'</mark>'
+        at=b
+      }
+      html+=esc(p.text.slice(at))
+      return '<div class="rd-para" data-paragraph="'+i+'"><b class="rd-letter">'+esc(p.label)+'</b><div><p class="rd-p" data-text="'+i+'">'+html+'</p>'+
+        p.images.map(src=>'<img class="paper-image" alt="原文插图" src="'+src+'">').join('')+'</div></div>'
+    }).join('')
+  }
+  function draw() {
+    if (!body || !active) return
+    selection = null
+    const rev = run.phase==='review'
+    const q = current()
+    const marked = rev ? Object.values(run.first).filter(x=>x.ok!==null) : []
+    const pool = rev && !run.showAll && run.queue.length ? run.queue : run.numbers
+    const pos = pool.indexOf(run.n)
+    const nav = pool.map(n=>'<button class="chip-btn" data-paper="pick" data-n="'+n+'" aria-pressed="'+(run.n===n)+'">'+n+
+      (rev ? run.review[n]?.seen?' ✓':run.review[n]?.second?' •':'' : run.unsure[n]?' ?':run.answers[n]?' •':'')+'</button>').join('')
+    const tools = rev ? (!review().seen && !review().second ? button('evidence','记为本题证据') : '') :
+      button('mark','划关键词')+button('clear','清除划线')
+    body.innerHTML='<section class="rd-run paper-desk'+(run.pane==='q'?' show-q':'')+'"><div class="rd-bar">'+button('home','返回题库')+
+      '<strong>'+ref(paper)+'</strong><span class="tag">'+(run.retry?'今日重练':paper.localDrill?'配套定位练习':'原书题')+'</span><span class="spacer"></span>'+
+      (rev ? '<span>复盘 '+run.queue.length+' 题 · 已计分 '+marked.length+' 题 · 待补答案 '+(run.numbers.length-marked.length)+'</span>' :
+        '<span data-clock></span> '+(q?button('finish','交卷','',true):''))+'</div><div class="rd-pane-seg sk-actions">'+
+      button('text','原文')+button('q',rev && review().seen?'返回本题解析':rev?'复盘':'题目')+'</div><div class="rd-split"><section class="rd-text" data-scroll="text"><div class="rd-tools">'+tools+'</div><article class="rd-article"><h3>'+esc(title(paper))+'</h3>'+article()+'</article></section>'+
+      '<section class="rd-qs" data-scroll="q">'+(rev ? '<h3>证据复盘</h3><p class="muted">错题、没把握和待补答案的题已集中在这里。'+(run.queue.length?'':'本次全部独立答对。')+'</p>' : '')+
+      (rev && run.queue.length<run.numbers.length && run.queue.length ? button('all',run.showAll?'只看复盘题':'查看全部题目') : '')+
+      '<div class="chips paper-nav">'+nav+'</div>'+(q ? questionHtml(q) : '<p>这篇原文还缺题页。</p>')+
+      '<div class="sk-actions">'+(pos>0?button('pick','上一题','data-n="'+pool[pos-1]+'"'):'')+
+      (pos<pool.length-1?button('pick','下一题','data-n="'+pool[pos+1]+'"',true):rev?button('home','完成复盘','',true):q?button('finish','交卷','',true):'')+'</div></section></div></section>'
+    body.querySelectorAll('[data-scroll]').forEach(el=>{
+      el.scrollTop=run.pos[el.dataset.scroll] || 0
+      el.onscroll=()=>{if (active && run && el.isConnected && el.clientHeight) {run.pos[el.dataset.scroll]=el.scrollTop; save()}}
+    })
+    clock()
+  }
+  function setPane(pane) {
+    run.pane=pane
+    body.querySelector('.rd-run').classList.toggle('show-q',pane==='q')
+    const el=body.querySelector('[data-scroll="'+pane+'"]')
+    el.scrollTop=run.pos[pane] || 0
+    save()
+  }
+  function capture() {
+    if (!active || !run || !body?.isConnected) return
+    const s=window.getSelection()
+    if (!s?.rangeCount || s.isCollapsed) return
+    const range=s.getRangeAt(0)
+    const node=range.startContainer
+    const el=(node.nodeType===1 ? node : node.parentElement)?.closest('[data-text]')
+    if (!el || !el.contains(range.endContainer) || !body.contains(el)) {selection=null;return}
+    const prefix=range.cloneRange()
+    prefix.selectNodeContents(el)
+    prefix.setEnd(range.startContainer,range.startOffset)
+    selection={i:Number(el.dataset.text),start:prefix.toString().length,end:prefix.toString().length+range.toString().length,text:range.toString()}
+  }
+  document.addEventListener('selectionchange',capture)
+  function jump() {
+    const why=current()?.why
+    if (!why) return
+    setPane('text')
+    const i=paper.paras.findIndex(p=>p.label===why.label)
+    const el=body.querySelector('[data-paragraph="'+i+'"]')
+    ;(el?.querySelector('[data-anchor]') || el)?.scrollIntoView({block:'center'})
+  }
+  function zoomPlate() {
+    const pageImage = body.querySelector('.paper-plate img')
+    if (!pageImage) return
+    const dlg = document.createElement('dialog')
+    dlg.className = 'paper-lightbox'
+    dlg.innerHTML = '<button type="button" class="btn">关闭原图</button><div><img alt="完整原题页"></div>'
+    dlg.querySelector('img').src = pageImage.src
+    dlg.querySelector('button').onclick = () => dlg.close()
+    dlg.onclose = () => dlg.remove()
+    body.append(dlg)
+    dlg.showModal()
+  }
+  function keysForm(id) {
+    const p=getPaper(id)
+    keyPaper=id
+    const existing=keyFor(id)
+    const lines=Object.entries(existing).map(([n,opts])=>n+' '+opts.join(' / ')).join('\n')
+    body.innerHTML='<div class="panel">'+button('home','返回题库')+'<h3>'+ref(p)+' · 补入我的答案表</h3><p>每行一个原题号和答案，例如 1 TRUE。多个可接受写法用 / 分开。未填写的题暂不计分。</p><textarea class="text-input" rows="12" aria-label="答案表" data-key>'+esc(lines)+'</textarea>'+button('savekeys','保存答案表','',true)+'</div>'
+  }
+  function applyKeys() {
+    const lines=body.querySelector('[data-key]').value.trim().split(/[;\n]+/).filter(s=>s.trim())
+    const p=getPaper(keyPaper), keys={}
+    for (const line of lines) {
+      const parsed=V.answers.parseKey(line)
+      const item=parsed.items[0]
+      if (parsed.errors.length || !item || item.group || keys[item.n] || !p.questions.some(q=>q.n===item.n))
+        return V.toast('请检查题号、格式或重复行 · '+line)
+      keys[item.n]=item.alts
+    }
+    K.set('paper:keys:'+p.id,keys)
+    home()
+    V.toast('已保存答案表，新作答将按此计分')
+  }
+  function submit() {
+    if (run.phase!=='run') return
+    const left=run.numbers.filter(n=>!run.answers[n]?.trim()).length
+    if (left && !confirm('还有 '+left+' 题没答，确定交卷？')) return
+    pauseClock()
+    const next=plan()
+    if (!M.finish(run,paper,keyFor(paper.id),next,Date.now(),match)) return
+    K.set('paper:plan',next)
+    K.set('paper:attempts',index().map(a=>a.id===run.id?{...a,phase:'review'}:a))
+    if (!run.retry && !paper.localDrill && run.numbers.some(n => run.answers[n]?.trim())) V.daily.mark('read',1)
+    save(); draw()
+  }
+  function action(el) {
+    const a=el.dataset.paper
+    if (a==='home') return home()
+    if (a==='start') return start(el.dataset.id)
+    if (a==='resume') return resume(el.dataset.id)
+    if (a==='due') return beginDue()
+    if (a==='keys') return keysForm(el.dataset.id)
+    if (a==='savekeys') return applyKeys()
+    if (!run) return
+    if (a==='finish') return submit()
+    if (a==='text' || a==='q') return setPane(a)
+    if (a==='jump') return jump()
+    if (a==='zoom') return zoomPlate()
+    if (a==='clear') run.marks=[]
+    if (a==='mark' || a==='evidence') {
+      capture()
+      if (!selection?.text.trim()) return V.toast('请在原文同一段内选中关键词或证据句')
+      if (a==='mark') run.marks.push(selection)
+      else { review().evidence=selection; run.pane='q' }
+      window.getSelection()?.removeAllRanges()
+    }
+    if (a==='all') {run.showAll=!run.showAll; if (!run.showAll) run.n=run.queue[0]}
+    if (a==='pick') {run.n=Number(el.dataset.n);run.pos.q=0}
+    if (a==='second' && !M.checkSecond(run,current(),review().draft,match,Date.now()))
+      return V.toast('先标出原文证据并填写二答')
+    if (a==='reason') review().reason=reasons[Number(el.dataset.i)]
+    if (a==='reveal') review().seen ||= Date.now()
+    if (a==='clip') {
+      const inputs=[...body.querySelectorAll('[data-pair]')].map(e=>e.value.trim())
+      if (inputs.some(s=>!s)) return V.toast('请补齐两种表达和原句')
+      const [from,to,sentence]=inputs, clips=K.get('paper:clips',[])
+      if (!clips.some(c=>c.from===from && c.to===to && c.sentence===sentence))
+        K.set('paper:clips',[...clips,{from,to,sentence,source:ref(paper)+' Q'+run.n}])
+      return V.toast('表达已收藏')
+    }
+    save(); draw()
+    if (a==='reveal' && current().why) jump()
+  }
+  function onInput(e) {
+    const el=e.target
+    if (!run) return
+    if (el.matches('[data-response]')) {
+      if (run.phase==='run') run.answers[run.n]=el.value
+      else review().draft=el.value
+    } else if (el.matches('[data-unsure]')) run.unsure[run.n]=el.checked
+    else if (el.dataset.pair) review()[el.dataset.pair]=el.value
+    else return
+    save()
+  }
+  async function render(el) {
+    active=true
+    const token=++epoch
+    body=el
+    if (!ready) body.innerHTML='<div class="panel">正在读取私人阅读题库…</div>'
+    try { await L.load(); ready=true }
+    catch (e) { if (token===epoch) {home(); V.toast('读取私人题库失败 · '+e.message)} return }
+    if (token!==epoch || !el.isConnected) return
+    const open=K.get('paper:open',null)
+    if (run && run.id===open) draw()
+    else if (open) resume(open)
+    else home()
+    if (K.get('paper:wantDue',false)) {K.set('paper:wantDue',false);beginDue()}
+  }
+  function mount(el) {
+    el.addEventListener('pointerdown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))capture()})
+    el.addEventListener('mousedown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))e.preventDefault()})
+    el.addEventListener('click',e=>{const btn=e.target.closest('[data-paper]');if(btn && active)action(btn)})
+    el.addEventListener('input',onInput)
+    el.addEventListener('change',async e=>{
+      if (!active) return
+      if (e.target.matches('[data-book]')) {K.set('paper:book',Number(e.target.value));return home()}
+      if (e.target.matches('[data-paper-file]')) {
+        const file=e.target.files[0]
+        if (!file) return
+        try { await L.importPack(JSON.parse(await file.text())); if(active)home();V.toast('私人题包已导入') }
+        catch(err) {V.toast(err.message)}
+      } else onInput(e)
+    })
+  }
+  V.papers={render,mount,leave,due,busy:()=>active && run?.phase==='run'}
+})()

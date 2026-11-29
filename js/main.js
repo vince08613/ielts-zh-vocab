@@ -30,6 +30,10 @@
   }
 
   function show(name) {
+    if (name === 'reading-papers') {
+      V.pages.reading.open('papers')
+      name = 'reading'
+    }
     if (name === 'vocab')
       name = lastVocab()
     if (!VIEWS.includes(name))

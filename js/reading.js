@@ -13,6 +13,7 @@
 
   const TABS = [
     { value: 'test', label: '原创模考', icon: 'book-open-text' },
+    { value: 'papers', label: '阅读真题训练', icon: 'book-open-text' },
     { value: 'bank', label: '题库', icon: 'library' },
     { value: '538', label: '538 同义替换', icon: 'repeat' },
     { value: 'sheet', label: '答题卡', icon: 'clipboard-list' },
@@ -410,6 +411,7 @@
     }
     if (tab === '538')
       return drill.render(body)
+    if (tab === 'papers') return V.papers.render(body)
     if (tab === 'bank')
       return V.bank.render(body)
     if (tab === 'sheet')
@@ -467,6 +469,7 @@
       drill.leave()
       if (tab === 'bank')
         V.bank.leave()
+      if (tab === 'papers') V.papers.leave()
       K.set('tab:reading', el.dataset.value)
       return render()
     }
@@ -541,6 +544,7 @@
   V.pages.reading = {
     mount(el) {
       root = el
+      V.papers.mount(el)
       document.addEventListener('selectionchange', trackSelection)
       K.wire(el, {
         sheet: { act: (n, b, e) => tab === 'sheet' && sheet.act(n, b, e), onInput: e => tab === 'sheet' && sheet.onInput(e), onKeydown: e => tab === 'sheet' && sheet.onKeydown(e), onSeg: b => tab === 'sheet' && sheet.onSeg(b) },
@@ -617,6 +621,7 @@
     },
     render,
     leave() {
+      if (tab === 'papers') V.papers.leave()
       drill.leave()
       if (tab === 'bank')
         V.bank.leave()
@@ -624,6 +629,7 @@
         view = 'home'
     },
     busy() {
+      if (tab === 'papers') return V.papers.busy()
       if (tab === '538')
         return drill.busy()
       if (tab === 'bank')

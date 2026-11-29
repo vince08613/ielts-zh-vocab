@@ -771,3 +771,21 @@ html.focus .focus-bar { margin-left: auto; }
   .wv-table td { display: block; width: auto !important; padding: 2px 0; border: 0; }
   .wv-table .wv-cat th { display: block; padding: 4px 0; background: none; }
 }
+
+.paper-zoom { display:block; max-width:100%; background:var(--surface); border:1px solid var(--line); color:var(--ink); cursor:zoom-in; padding:6px }
+.paper-lightbox { max-width:94vw; width:fit-content; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--radius-sm) }
+.paper-lightbox::backdrop { background:rgb(20 27 38 / 60%) }
+.paper-lightbox > div { max-width:85vw; max-height:75vh; overflow:auto }
+.paper-lightbox img { display:block; max-width:none }
+.paper-lightbox button { margin-bottom:8px }
+/* Both panes keep their own scroll position, including when the narrow layout switches. */
+.paper-desk [data-scroll] { position:static; max-height:64vh; max-height:64dvh; overflow:auto; overscroll-behavior:contain; overflow-anchor:none }
+.paper-desk .rd-tools { position:sticky; top:0; z-index:1; justify-content:flex-start; background:var(--surface); margin:0 0 8px }
+.paper-desk .rd-run, .paper-desk .rd-para > div { min-width:0 }
+.paper-nav, .paper-desk .sk-actions { margin:10px 0 }
+.paper-desk .rd-group > p { line-height:1.65 }
+.paper-desk .text-input, .paper-pair label { display:block; width:100%; margin:6px 0 10px }
+.paper-desk .btn { margin:3px }
+.paper-image,.paper-plate img { display:block; height:auto; max-width:100% }
+.paper-explanation { margin:12px 0; border-left:3px solid var(--accent); overflow-wrap:anywhere }
+@media(max-width:900px) { .paper-desk [data-scroll] { max-height:60vh; max-height:60dvh } }

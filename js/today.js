@@ -145,6 +145,7 @@
           <div class="td-next-actions"><div class="td-sprint"><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
             <button type="button" class="btn primary lg" data-act="td-next">${icon('play')}<span>${sprint ? '继续' : '开始'}</span></button></div></section>`
         : `<section class="panel td-next td-done">${icon('circle-check')}<div><b>今天的计划完成了</b><span class="muted">可以休息了。还想练的话，下面每一项都能再练一组。</span></div></section>`}
+      <div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">回到原文找证据，独立再答一次</span></div><div class="row-actions"><button class="btn" data-act="td-papers">进入题库</button><button class="btn primary" data-act="td-paper-due">今日重练 · ${V.papers.due().length} 题</button></div></div>
       <h3 class="section-title">今天的计划</h3>
       <ul class="td-list">${rows}</ul>
       <h3 class="section-title">本周</h3><div class="td-weeks">${weekHtml()}</div>
@@ -173,6 +174,11 @@
       if (len && !V.sprint.state())
         V.sprint.start(len)
       return next && next.run()
+    }
+    if (['td-papers','td-paper-due'].includes(el.dataset.act)) {
+      K.set('paper:wantDue',el.dataset.act === 'td-paper-due')
+      V.pages.reading.open('papers')
+      return V.go('reading')
     }
     if (el.dataset.act === 'td-run')
       return list[Number(el.dataset.i)].run()
