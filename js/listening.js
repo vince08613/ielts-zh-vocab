@@ -417,6 +417,10 @@
     },
     render,
     leave,
+    busy() {
+      const r = dRun()
+      return (tab === '179' && drill.busy()) || (tab === 'info' && !!(r && r.active)) || (tab === 'spell' && !!spRun) || (tab === 'sheet' && sheet.busy())
+    },
     open(sub) {
       K.set('tab:listening', sub)
     },

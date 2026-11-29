@@ -380,6 +380,8 @@
   /* ---------- grammar rules ---------- */
 
   const MODAL = new Set('can could will would shall should may might must'.split(' '))
+  // Words that do not carry the meaning of a sentence, for the coverage check.
+  const COVER_SKIP = new Set('the and but are was were has have had been being this that these those their them they its his her our your who which what when where can could will would shall should may might must also very more most such than then into from with for about some many much other others each every not only both either neither'.split(' '))
   const ADV = new Set(('not also still only never always often really even easily usually probably certainly definitely sometimes partially partly further '
     + 'then hardly seldom rarely actually eventually soon already perhaps just gradually significantly greatly effectively largely increasingly simply '
     + 'therefore thus widely generally commonly highly well now mainly mostly heavily ever recently long normally typically frequently no longer').split(' '))
@@ -717,6 +719,18 @@
       if (!k.ok)
         issues.push({ kind: 'meaning', level: k.opt ? 'tip' : 'error', msg: k.opt ? `可以补上“${k.zh}”的意思。` : `没有译出“${k.zh}”。`, zh: k.zh })
     }
+    // Target phrases (item.targets: [{ zh, en, key }]): the expression the sentence practises.
+    // Missing one is a warning: the meaning may still be right with other words.
+    const targetRes = (item.targets || []).map((tg) => {
+      const at = exact ? [] : matchKey(parseKey(`${tg.zh}=${tg.key}`), ws, text)
+      if (at)
+        at.forEach(i => marks.push({ s: ws[i].s, e: ws[i].e, cls: 'key' }))
+      return { zh: tg.zh, en: tg.en, ok: !!at }
+    })
+    for (const tg of targetRes) {
+      if (!tg.ok)
+        issues.push({ kind: 'phrase', level: 'warn', msg: `这句要练的语料是 ${tg.en}（${tg.zh}），意思对了也试着用上它。`, en: tg.en })
+    }
 
     // Negation that no reference has.
     const neg = ws.filter(t => /^(not|no|never|nor)$/.test(t.w))
@@ -746,6 +760,14 @@
           marks.push({ s: t.s, e: t.e, cls: 'extra' })
       })
     }
+    // Sentences without hand-written meaning points: most content words of the closest
+    // reference must appear (stems, British / American spellings). item.minCover: 0..1.
+    if (item.minCover && best && !exact && ws.length >= 3) {
+      const content = best.rw.map((t, j) => ({ t, j })).filter(x => x.t.w.length > 2 && !COVER_SKIP.has(x.t.w))
+      const got = content.filter(x => best.res.inB.has(x.j)).length
+      if (content.length >= 3 && got / content.length < item.minCover)
+        issues.push({ kind: 'meaning', level: 'error', msg: '和参考译文相比漏掉的内容较多，对照参考译文里标出的词，看看是不是漏译了。' })
+    }
     for (const x of issues) {
       if (x.s != null)
         marks.push({ s: x.s, e: x.e, cls: x.kind === 'spell' ? 'spell' : x.level === 'error' ? 'bad' : 'warn' })
@@ -766,7 +788,7 @@
     const req = keyRes.filter(k => !k.opt)
     const okN = req.filter(k => k.ok).length
     const score = Math.max(0, Math.min(100, Math.round((req.length ? (okN / req.length) * 100 : 100) - 12 * errors.filter(x => x.kind !== 'meaning').length - 4 * warns.length)))
-    return { verdict, exact, issues: uniq, keys: keyRes, keysOk: okN, keysTotal: req.length, ref: best ? best.ref : '', refMarks, marks, score, text }
+    return { verdict, exact, issues: uniq, keys: keyRes, keysOk: okN, keysTotal: req.length, targets: targetRes, ref: best ? best.ref : '', refMarks, marks, score, text }
   }
 
   /** Text split into spans for highlighting: [{ t, cls: [] }]. */

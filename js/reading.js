@@ -623,6 +623,15 @@
       if (view === 'result')
         view = 'home'
     },
+    busy() {
+      if (tab === '538')
+        return drill.busy()
+      if (tab === 'bank')
+        return V.bank.busy()
+      if (tab === 'sheet')
+        return sheet.busy()
+      return tab === 'test' && view === 'run' && !!test()
+    },
     open(sub) {
       K.set('tab:reading', sub)
     },

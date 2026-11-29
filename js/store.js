@@ -38,7 +38,7 @@
   const isObj = v => v && typeof v === 'object' && !Array.isArray(v)
   const validProgress = p => isObj(p) && DIRS.every(d => isObj(p[d]))
 
-  const DEFAULT_SETTINGS = { voice: 'dict', accent: 'en-GB', autoSpeak: true, autoNext: true }
+  const DEFAULT_SETTINGS = { voice: 'dict', accent: 'en-GB', autoSpeak: true, autoNext: true, focus: true }
   const DEFAULT_CONFIG = { dir: 'e2z', type: 'choice', chapter: 0, source: 'new', count: 20, order: 'book' }
 
   function cleanConfig(c) {

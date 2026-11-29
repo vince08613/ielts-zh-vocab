@@ -484,7 +484,6 @@
         ${kpi('顽固错词', o.stubborn.length, o.weakest ? `薄弱：${SKILL[o.weakest]}` : '暂无薄弱题型', o.stubborn.length ? 'warn' : '')}
       </div>
       ${streakHtml(o)}
-      ${V.daily ? V.daily.panel() : ''}
       <div class="panel t-plan">
         ${scopeHtml(o)}
         <div class="t-tasks">

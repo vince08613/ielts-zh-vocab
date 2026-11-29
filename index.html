@@ -13,8 +13,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/app.css?v=mwycrw37">
-  <link rel="stylesheet" href="css/skills.css?v=mwycrw37">
+  <link rel="stylesheet" href="css/app.css?v=mx1oez56">
+  <link rel="stylesheet" href="css/skills.css?v=mx1oez56">
   <title>雅思词汇 · 听说读写</title>
 </head>
 <body>
@@ -22,7 +22,7 @@
     <div class="topbar-inner">
       <div class="brand"><svg class="i" aria-hidden="true"><use href="#i-languages"></use></svg><span>雅思词汇</span><small>听说读写</small></div>
       <nav class="tabs" aria-label="主导航">
-        <a href="#train" data-view="train" title="训练"><svg class="i" aria-hidden="true"><use href="#i-brain"></use></svg><span>训练</span></a>
+        <a href="#today" data-view="today" title="今天"><svg class="i" aria-hidden="true"><use href="#i-sun"></use></svg><span>今天</span></a>
         <a href="#vocab" data-view="vocab" title="词汇"><svg class="i" aria-hidden="true"><use href="#i-book-a"></use></svg><span>词汇</span><b id="vocab-badge" class="badge" hidden>0</b></a>
         <a href="#listening" data-view="listening" title="听力"><svg class="i" aria-hidden="true"><use href="#i-headphones"></use></svg><span>听力</span></a>
         <a href="#reading" data-view="reading" title="阅读"><svg class="i" aria-hidden="true"><use href="#i-book-open-text"></use></svg><span>阅读</span></a>
@@ -30,10 +30,12 @@
         <a href="#speaking" data-view="speaking" title="口语"><svg class="i" aria-hidden="true"><use href="#i-mic"></use></svg><span>口语</span></a>
         <a href="#resources" data-view="resources" title="资源"><svg class="i" aria-hidden="true"><use href="#i-library"></use></svg><span>资源</span></a>
       </nav>
+      <div id="focus-bar" class="focus-bar"></div>
       <button id="open-settings" class="icon-btn" type="button" title="设置" aria-label="设置"><svg class="i" aria-hidden="true"><use href="#i-settings"></use></svg></button>
     </div>
     <nav class="subtabs" aria-label="词汇" hidden>
       <div class="subtabs-inner">
+        <a href="#train" data-view="train"><svg class="i" aria-hidden="true"><use href="#i-brain"></use></svg><span>训练</span></a>
         <a href="#practice" data-view="practice"><svg class="i" aria-hidden="true"><use href="#i-list-checks"></use></svg><span>自测</span></a>
         <a href="#list" data-view="list"><svg class="i" aria-hidden="true"><use href="#i-list"></use></svg><span>词表</span></a>
         <a href="#wrong" data-view="wrong"><svg class="i" aria-hidden="true"><use href="#i-book-x"></use></svg><span>错词本</span><b id="wrong-badge" class="badge" hidden>0</b></a>
@@ -43,7 +45,8 @@
   </header>
 
   <main>
-    <section id="view-train" class="view" aria-label="训练"></section>
+    <section id="view-today" class="view" aria-label="今天"></section>
+    <section id="view-train" class="view" aria-label="训练" hidden></section>
     <section id="view-practice" class="view" aria-label="自测" hidden></section>
     <section id="view-list" class="view" aria-label="词表" hidden></section>
     <section id="view-wrong" class="view" aria-label="错词本" hidden></section>
@@ -66,46 +69,54 @@
   </div>
   <input id="import-file" type="file" accept="application/json,.json" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="sprint-done" class="sprint-done" role="status" hidden>
+    <div><b>专注时间到</b><span>休息 5 分钟：站起来喝点水，看看远处。</span></div>
+    <div class="row-actions"><button type="button" class="btn" data-act="sp-rest">休息一下</button><button type="button" class="btn primary" data-act="sp-again">再专注 10 分钟</button></div>
+  </div>
   <noscript><p class="noscript">需要启用 JavaScript 才能使用。</p></noscript>
 
-  <script src="js/icons.js?v=mwycrw37"></script>
-  <script src="data/vocabulary.js?v=mwycrw37"></script>
-  <script src="data/skills.js?v=mwycrw37"></script>
-  <script src="data/reading.js?v=mwycrw37"></script>
-  <script src="data/writing.js?v=mwycrw37"></script>
-  <script src="data/sent-keys.js?v=mwycrw37"></script>
-  <script src="data/grammar.js?v=mwycrw37"></script>
-  <script src="data/pros-cons.js?v=mwycrw37"></script>
-  <script src="data/speaking.js?v=mwycrw37"></script>
-  <script src="js/judge.js?v=mwycrw37"></script>
-  <script src="js/core.js?v=mwycrw37"></script>
-  <script src="js/answers.js?v=mwycrw37"></script>
-  <script src="js/translate-check.js?v=mwycrw37"></script>
-  <script src="js/grammar-gen.js?v=mwycrw37"></script>
-  <script src="js/bank-store.js?v=mwycrw37"></script>
-  <script src="js/writing-check.js?v=mwycrw37"></script>
-  <script src="js/util.js?v=mwycrw37"></script>
-  <script src="js/store.js?v=mwycrw37"></script>
-  <script src="js/speech.js?v=mwycrw37"></script>
-  <script src="js/scheduler.js?v=mwycrw37"></script>
-  <script src="js/session.js?v=mwycrw37"></script>
-  <script src="js/db.js?v=mwycrw37"></script>
-  <script src="js/practice.js?v=mwycrw37"></script>
-  <script src="js/views.js?v=mwycrw37"></script>
-  <script src="js/train.js?v=mwycrw37"></script>
-  <script src="js/train-home.js?v=mwycrw37"></script>
-  <script src="js/skill-kit.js?v=mwycrw37"></script>
-  <script src="js/sent-drill.js?v=mwycrw37"></script>
-  <script src="js/grammar-drill.js?v=mwycrw37"></script>
-  <script src="js/writing-pros.js?v=mwycrw37"></script>
-  <script src="js/syn-drill.js?v=mwycrw37"></script>
-  <script src="js/daily.js?v=mwycrw37"></script>
-  <script src="js/listening.js?v=mwycrw37"></script>
-  <script src="js/bank.js?v=mwycrw37"></script>
-  <script src="js/reading.js?v=mwycrw37"></script>
-  <script src="js/writing.js?v=mwycrw37"></script>
-  <script src="js/speaking.js?v=mwycrw37"></script>
-  <script src="js/resources.js?v=mwycrw37"></script>
-  <script src="js/main.js?v=mwycrw37"></script>
+  <script src="js/icons.js?v=mx1oez56"></script>
+  <script src="data/vocabulary.js?v=mx1oez56"></script>
+  <script src="data/skills.js?v=mx1oez56"></script>
+  <script src="data/reading.js?v=mx1oez56"></script>
+  <script src="data/writing.js?v=mx1oez56"></script>
+  <script src="data/sent-keys.js?v=mx1oez56"></script>
+  <script src="data/grammar.js?v=mx1oez56"></script>
+  <script src="data/speaking.js?v=mx1oez56"></script>
+  <script src="js/judge.js?v=mx1oez56"></script>
+  <script src="js/core.js?v=mx1oez56"></script>
+  <script src="js/answers.js?v=mx1oez56"></script>
+  <script src="js/translate-check.js?v=mx1oez56"></script>
+  <script src="js/grammar-gen.js?v=mx1oez56"></script>
+  <script src="js/bank-store.js?v=mx1oez56"></script>
+  <script src="js/wv-match.js?v=mx1oez56"></script>
+  <script src="js/writing-check.js?v=mx1oez56"></script>
+  <script src="js/util.js?v=mx1oez56"></script>
+  <script src="js/store.js?v=mx1oez56"></script>
+  <script src="js/speech.js?v=mx1oez56"></script>
+  <script src="js/scheduler.js?v=mx1oez56"></script>
+  <script src="js/session.js?v=mx1oez56"></script>
+  <script src="js/db.js?v=mx1oez56"></script>
+  <script src="js/practice.js?v=mx1oez56"></script>
+  <script src="js/views.js?v=mx1oez56"></script>
+  <script src="js/train.js?v=mx1oez56"></script>
+  <script src="js/train-home.js?v=mx1oez56"></script>
+  <script src="js/skill-kit.js?v=mx1oez56"></script>
+  <script src="js/private-store.js?v=mx1oez56"></script>
+  <script src="js/sent-drill.js?v=mx1oez56"></script>
+  <script src="js/grammar-drill.js?v=mx1oez56"></script>
+  <script src="js/writing-handouts.js?v=mx1oez56"></script>
+  <script src="js/wv-drill.js?v=mx1oez56"></script>
+  <script src="js/syn-drill.js?v=mx1oez56"></script>
+  <script src="js/daily.js?v=mx1oez56"></script>
+  <script src="js/today.js?v=mx1oez56"></script>
+  <script src="js/focus.js?v=mx1oez56"></script>
+  <script src="js/listening.js?v=mx1oez56"></script>
+  <script src="js/bank.js?v=mx1oez56"></script>
+  <script src="js/reading.js?v=mx1oez56"></script>
+  <script src="js/writing.js?v=mx1oez56"></script>
+  <script src="js/speaking.js?v=mx1oez56"></script>
+  <script src="js/resources.js?v=mx1oez56"></script>
+  <script src="js/main.js?v=mx1oez56"></script>
 </body>
 </html>

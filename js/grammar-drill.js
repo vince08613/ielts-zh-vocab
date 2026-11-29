@@ -293,5 +293,5 @@
   }
 
   // current(): the item on screen (used by the browser tests).
-  V.grammarDrill = { render, act, onKeydown, current: () => (run && run.pos < run.items.length ? run.items[run.pos] : null) }
+  V.grammarDrill = { render, act, onKeydown, busy: () => !!(run && run.pos < run.items.length), current: () => (run && run.pos < run.items.length ? run.items[run.pos] : null) }
 })()

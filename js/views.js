@@ -284,6 +284,8 @@
       ], S.accent)}</div>
       <label class="switch-row"><span>自动发音</span><input type="checkbox" class="switch" data-set="autoSpeak"${S.autoSpeak ? ' checked' : ''}></label>
       <label class="switch-row"><span>选择题答对后自动下一题</span><input type="checkbox" class="switch" data-set="autoNext"${S.autoNext ? ' checked' : ''}></label>
+      <label class="switch-row"><span>专注模式：做题时隐藏导航</span><input type="checkbox" class="switch" data-set="focus"${S.focus !== false ? ' checked' : ''}></label>
+      ${privHtml()}
       <div class="field"><span class="label">学习记录</span>
         <div class="row-actions wrap">
           <button type="button" class="btn" data-act="export">${icon('download')}<span>导出</span></button>
@@ -298,6 +300,20 @@
     renderSettings()
     el.modal.hidden = false
     el.modal.querySelector('[data-act="close"]').focus()
+  }
+
+  // Private materials (handouts, writing vocabulary, reading bank): status, import, delete.
+  function privHtml() {
+    const p = V.priv && V.priv.get()
+    const state = p
+      ? `已载入：讲义 ${p.handouts.length} 份，写作词汇 ${p.wvocab.reduce((n, t) => n + t.phrases.length, 0)} 条`
+      : '还没有载入'
+    return `<div class="field"><span class="label">私人资料</span>
+        <p class="muted priv-state">${state}。讲义、写作词汇手册和阅读题库只存在本设备，不在公开网址上。</p>
+        <div class="row-actions wrap">
+          <label class="btn file-pick">${icon('upload')}<span>导入文件</span><input type="file" accept="application/json,.json" data-act="priv-file" aria-label="导入私人资料"></label>
+          ${p ? `<button type="button" class="btn danger" data-act="priv-clear">${icon('trash-2')}<span>删除讲义和词汇</span></button>` : ''}
+        </div></div>`
   }
 
   function closeSettings() {
@@ -362,6 +378,12 @@
       exportData()
     else if (act === 'import')
       el.file.click()
+    else if (act === 'priv-clear' && window.confirm('删除本设备上的讲义和写作词汇？练习记录会保留，以后可以重新导入。')) {
+      V.priv.clear().then(() => {
+        renderSettings()
+        V.rerender()
+      })
+    }
     else if (act === 'reset' && window.confirm('清除全部学习记录？此操作无法撤销，建议先导出备份。')) {
       store.resetAll()
       V.db.clearAll().then(() => {

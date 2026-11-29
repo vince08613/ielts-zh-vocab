@@ -699,6 +699,7 @@
   /* ---------- public ---------- */
 
   const P = V.practice = {}
+  P.busy = () => stage === 'quiz' && !!store.session
 
   P.mount = (el) => {
     root = el

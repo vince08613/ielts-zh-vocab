@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v4-mwycrw37'
+const CACHE = 'ielts-zh-vocab-v5-mx1oez56'
 const ASSETS = [
   './',
   'index.html',
@@ -13,7 +13,6 @@ const ASSETS = [
   'data/writing.js',
   'data/sent-keys.js',
   'data/grammar.js',
-  'data/pros-cons.js',
   'data/dict-en.js',
   'data/speaking.js',
   'js/judge.js',
@@ -22,6 +21,7 @@ const ASSETS = [
   'js/translate-check.js',
   'js/grammar-gen.js',
   'js/bank-store.js',
+  'js/wv-match.js',
   'js/writing-check.js',
   'js/util.js',
   'js/store.js',
@@ -34,11 +34,15 @@ const ASSETS = [
   'js/train.js',
   'js/train-home.js',
   'js/skill-kit.js',
+  'js/private-store.js',
   'js/sent-drill.js',
   'js/grammar-drill.js',
-  'js/writing-pros.js',
+  'js/writing-handouts.js',
+  'js/wv-drill.js',
   'js/syn-drill.js',
   'js/daily.js',
+  'js/today.js',
+  'js/focus.js',
   'js/listening.js',
   'js/bank.js',
   'js/reading.js',

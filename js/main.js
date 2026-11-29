@@ -1,14 +1,16 @@
 /* Boot: wait for stored training data, then tabs, hash routing, keyboard-aware layout, offline cache.
-   词汇 groups the self-test, word list, wrong book and statistics under one top tab. */
+   今天 is the start page. 词汇 groups the trainer, self-test, word list, wrong book and statistics
+   under one top tab. */
 (function () {
   'use strict'
   const V = window.VocabApp
-  const VOCAB = ['practice', 'list', 'wrong', 'stats']
-  const SKILLS = ['listening', 'reading', 'writing', 'speaking', 'resources']
-  const VIEWS = ['train', ...VOCAB, ...SKILLS]
+  const VOCAB = ['train', 'practice', 'list', 'wrong', 'stats']
+  const SKILLS = ['today', 'listening', 'reading', 'writing', 'speaking', 'resources']
+  const VIEWS = [...VOCAB, ...SKILLS]
   let active = null
 
   V.isView = name => active === name
+  V.activeView = () => active
   V.modalOpen = () => !document.getElementById('settings').hidden
 
   const page = name => (V.pages || {})[name]
@@ -23,15 +25,15 @@
     renderers[name] = () => page(name).render()
 
   const lastVocab = () => {
-    const v = V.db.getKV('ui:vocab', 'practice')
-    return VOCAB.includes(v) ? v : 'practice'
+    const v = V.db.getKV('ui:vocab', 'train')
+    return VOCAB.includes(v) ? v : 'train'
   }
 
   function show(name) {
     if (name === 'vocab')
       name = lastVocab()
     if (!VIEWS.includes(name))
-      name = 'train'
+      name = 'today'
     const changed = active !== name
     if (changed && active && page(active) && page(active).leave)
       page(active).leave()
@@ -45,14 +47,19 @@
       document.getElementById(`view-${v}`).hidden = v !== name
     document.querySelector('.subtabs').hidden = !inVocab
     document.querySelectorAll('.tabs a, .subtabs a').forEach((a) => {
-      if (a.dataset.view === name || (inVocab && a.dataset.view === 'vocab'))
+      if (a.dataset.view === name || (inVocab && a.dataset.view === 'vocab')) {
         a.setAttribute('aria-current', 'page')
+        // A tab bar that scrolls sideways keeps the current tab in view.
+        if (a.parentElement.scrollWidth > a.parentElement.clientWidth)
+          a.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
       else
         a.removeAttribute('aria-current')
     })
     renderers[name]()
     if (changed)
       window.scrollTo(0, 0)
+    V.focus.update()
   }
 
   V.go = (name) => {
@@ -112,6 +119,12 @@
     V.trainer.mountHome(trainRoot)
     for (const name of SKILLS)
       page(name).mount(document.getElementById(`view-${name}`))
+    V.sprint.mount()
+    // The private pack (handouts, writing vocabulary) loads after the first render.
+    V.priv.onChange(() => {
+      if (['today', 'writing', 'reading'].includes(active))
+        V.rerender()
+    })
     window.addEventListener('hashchange', () => show(location.hash.slice(1)))
     document.addEventListener('visibilitychange', onReturn)
     window.addEventListener('pageshow', onReturn)

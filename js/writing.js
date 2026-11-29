@@ -1,7 +1,8 @@
-/* 写作: Task 1 (charts drawn from the prompt data, letters), Task 2, the 100 translation
-   sentences, and reference material. Drafts save as you type; the timer survives leaving
-   the page. After submitting, an offline check points at things to revise and the four
-   marking criteria are used as a self-check. No band score is estimated. */
+/* 写作: Task 1 (charts drawn from the prompt data, letters), Task 2 (with the prompts of the
+   private handouts), the handouts themselves, the 100 translation sentences, the writing
+   vocabulary handbook, tense and voice drills, and reference material. Drafts save as you
+   type; the timer survives leaving the page. After submitting, an offline check points at
+   things to revise and the four marking criteria are used as a self-check. No band score. */
 (function () {
   'use strict'
   const V = window.VocabApp
@@ -12,11 +13,12 @@
   const CHECK = V.writingCheck
 
   const TABS = [
-    { value: 'task1', label: '小作文', icon: 'chart-line' },
     { value: 'task2', label: '大作文', icon: 'notebook-pen' },
+    { value: 'task1', label: '小作文', icon: 'chart-line' },
+    { value: 'ho', label: '题型讲义', icon: 'scale' },
     { value: 'sent', label: '100 句翻译', icon: 'languages' },
+    { value: 'wv', label: '写作词汇', icon: 'book-a' },
     { value: 'tense', label: '时态语态', icon: 'clock' },
-    { value: 'pros', label: '利弊类', icon: 'scale' },
     { value: 'kit', label: '素材与评分', icon: 'book-open' },
   ]
   const SENT_RUN = 5
@@ -32,7 +34,8 @@
   let saveTimer = 0
   let showPlan = false
 
-  const prompts = () => [...W.task1.map(p => Object.assign({ task: 1 }, p)), ...W.task2.map(p => Object.assign({ task: 2 }, p))]
+  const handoutPrompts = () => (V.handouts ? V.handouts.prompts() : []).map(p => Object.assign({ task: 2 }, p))
+  const prompts = () => [...W.task1.map(p => Object.assign({ task: 1 }, p)), ...W.task2.map(p => Object.assign({ task: 2 }, p)), ...handoutPrompts()]
   const promptById = id => prompts().find(p => p.id === id)
   const taskOf = p => (p.task === 2 ? 't2' : LETTER_TASK[p.id] || (p.kind === 'letter' ? 'letter-formal' : 't1'))
   const limitOf = p => (p.task === 2 ? 40 : 20) * 60
@@ -140,12 +143,14 @@
 
   function listHtml(task) {
     const list = task === 1 ? W.task1.map(p => Object.assign({ task: 1 }, p)) : W.task2.map(p => Object.assign({ task: 2 }, p))
+    const ho = task === 2 ? handoutPrompts() : []
     const history = essays().filter(e => (task === 1 ? e.task !== 't2' : e.task === 't2')).slice(-10).reverse()
     const hist = history.map(e => `<li class="sh-hist"><span class="muted">${K.date(e.at)}</span><span>${esc((promptById(e.pid) || {}).title || e.pid)}</span><b>${e.words} 词</b><span class="muted">${V.fmtDuration(e.secs * 1000)}</span>
       <button type="button" class="icon-btn sm" data-act="w-review" data-id="${e.id}" title="查看" aria-label="查看">${icon('history')}</button></li>`).join('')
     return `<div class="w-list">
       <p class="sk-note">${icon('info')}<span>${task === 1 ? '学术类图表 4 题，培训类书信 2 题。建议 20 分钟、至少 150 词。图表数据为练习用的虚构数据。' : '五种常见题型各 2 题。建议 40 分钟、至少 250 词。'}</span></p>
       <ul class="sh-list">${list.map(promptRow).join('')}</ul>
+      ${ho.length ? `<h3 class="section-title">讲义题目（${ho.length}）</h3><ul class="sh-list">${ho.map(promptRow).join('')}</ul>` : ''}
       ${hist ? `<h3 class="section-title">最近写的</h3><ul class="sh-list">${hist}</ul>` : ''}</div>`
   }
 
@@ -186,8 +191,8 @@
   }
 
   function planHtml(p) {
-    if (p.pc && V.prosCons)
-      return V.prosCons.planHtml()
+    if (p.ho && V.handouts)
+      return V.handouts.planHtml(p.ho)
     if (p.task === 2) {
       const t = W.types[p.type]
       return t ? `<ol class="w-plan">${t.plan.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''
@@ -264,12 +269,12 @@
     const linkers = r.linkers.slice(0, 12).map(l => `<span class="chip" lang="en">${esc(l.word)} ×${l.count}</span>`).join('')
     const crit = criteriaFor(e.task).map(c => `<fieldset class="w-crit"><legend>${esc(c.name)}</legend>${c.checks.map((x, i) => `<label class="sh-check"><input type="checkbox" data-act="w-self" data-k="${c.key}" data-i="${i}"${(e.self[c.key] || [])[i] ? ' checked' : ''}><span>${esc(x)}</span></label>`).join('')}</fieldset>`).join('')
     const hint = p && p.hint ? (Array.isArray(p.hint) ? `<ul class="w-plan">${p.hint.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : `<p>${esc(p.hint)}</p>`)
-      : p && p.pc && V.prosCons ? V.prosCons.planHtml() : ''
+      : p && p.ho && V.handouts ? V.handouts.planHtml(p.ho) : ''
     const paras = e.text.split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('')
     return `<div class="w-review">
       <div class="rd-bar"><button type="button" class="btn ghost" data-act="w-back">${icon('chevron-left')}<span>返回</span></button>
         <span class="muted">${K.date(e.at)} · ${e.words} 词 · 用时 ${V.fmtDuration(e.secs * 1000)}</span><span class="spacer"></span>
-        ${p && p.pc ? `<button type="button" class="btn ghost" data-act="p-essay" data-id="${p.id}">${icon('book-open')}<span>对照范文</span></button>` : ''}
+        ${p && p.ho && V.handouts.firstEssay(p.id) ? `<button type="button" class="btn ghost" data-act="p-essay" data-id="${V.handouts.firstEssay(p.id)}">${icon('book-open')}<span>对照范文</span></button>` : ''}
         ${p ? `<button type="button" class="btn" data-act="w-rewrite" data-id="${e.id}">${icon('pencil-line')}<span>改写一版</span></button>` : ''}</div>
       ${p ? `<div class="w-prompt panel"><p lang="en">${esc(p.prompt)}</p>${p.task === 1 ? chartHtml(p) : ''}</div>` : ''}
       <div class="w-cols">
@@ -326,8 +331,12 @@
       V.grammarDrill.render(body)
       return
     }
-    if (tab === 'pros' && V.prosCons) {
-      V.prosCons.render(body)
+    if (tab === 'ho' && V.handouts) {
+      V.handouts.render(body)
+      return
+    }
+    if (tab === 'wv' && V.wvDrill) {
+      V.wvDrill.render(body)
       return
     }
     if (tab === 'kit') {
@@ -352,9 +361,11 @@
   }
 
   function render() {
-    tab = K.get('tab:writing', 'task1')
+    tab = K.get('tab:writing', 'task2')
+    if (tab === 'pros')
+      tab = 'ho'
     if (!TABS.some(x => x.value === tab))
-      tab = 'task1'
+      tab = 'task2'
     // Reopen the essay that was being written when the app was closed.
     if (!current && K.get('wopen', '') && draft(K.get('wopen', ''))) {
       const p = promptById(K.get('wopen', ''))
@@ -429,25 +440,27 @@
         return open(e.pid)
       }
     }
+    if (tab === 'wv' && V.wvDrill && (name.startsWith('wv-') || name.startsWith('s-')))
+      return V.wvDrill.act(name, el, body)
     if (name.startsWith('s-'))
       return sent.act(name, el, body)
     if (name.startsWith('g-') && V.grammarDrill)
       return V.grammarDrill.act(name, el, body)
-    if (name.startsWith('p-') && V.prosCons) {
-      // From a Task 2 review: open the matching model essay on the 利弊类 tab.
-      if (tab !== 'pros') {
-        K.set('tab:writing', 'pros')
+    if (name.startsWith('p-') && V.handouts) {
+      // From a Task 2 review: open the matching model essay on the 题型讲义 tab.
+      if (tab !== 'ho') {
+        K.set('tab:writing', 'ho')
         view = 'list'
         render()
       }
-      const r = V.prosCons.act(name, el, body)
+      const r = V.handouts.act(name, el, body)
       if (r && r.write)
         return writeWith(r.write)
       return r
     }
   }
 
-  /** Open the Task 2 editor for a prompt from the 利弊类 handout, with its structure shown. */
+  /** Open the Task 2 editor for a handout prompt, with the handout's structure shown. */
   function writeWith(id) {
     K.set('tab:writing', 'task2')
     tab = 'task2'
@@ -483,11 +496,15 @@
       K.wire(el, {
         onAct,
         onSeg(name, value) {
-          if (name === 'p-sub' && V.prosCons)
-            V.prosCons.onSeg(value, body)
+          if (['h-id', 'p-sub', 'p-sib'].includes(name) && V.handouts)
+            V.handouts.onSeg(name, value, body)
+          else if (name.startsWith('wv-') && V.wvDrill)
+            V.wvDrill.onSeg(name, value, body)
         },
         onChange(e) {
           const el = e.target
+          if (tab === 'wv' && V.wvDrill)
+            return V.wvDrill.onChange(e, body)
           if (el.dataset.act === 'w-self') {
             const all = essays()
             const es = all.find(x => x.id === reviewId)
@@ -509,17 +526,28 @@
           }
         },
         onKeydown(e) {
+          if (tab === 'wv' && V.wvDrill)
+            return V.wvDrill.onKeydown(e, body)
           if (e.target.id === 's-answer')
             return sent.onKeydown(e, body)
           if (V.grammarDrill && e.target.closest && e.target.closest('.gd-run'))
             return V.grammarDrill.onKeydown(e, body)
-          if (V.prosCons && e.target.closest && e.target.closest('.pc'))
-            return V.prosCons.onKeydown(e, body)
+          if (V.handouts && e.target.closest && e.target.closest('.pc'))
+            return V.handouts.onKeydown(e, body)
         },
       })
     },
     render,
     leave,
+    // A drill or an essay in progress: the app hides the navigation (focus mode).
+    busy() {
+      if (tab === 'task1' || tab === 'task2')
+        return view === 'edit'
+      if (tab === 'sent')
+        return sent.active()
+      const m = { tense: V.grammarDrill, ho: V.handouts, wv: V.wvDrill }[tab]
+      return !!(m && m.busy && m.busy())
+    },
     open(sub) {
       K.set('tab:writing', sub)
       view = 'list'

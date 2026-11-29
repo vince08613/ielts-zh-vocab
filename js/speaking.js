@@ -438,6 +438,7 @@
     },
     render,
     leave,
+    busy: () => !!(flow && flow.stage !== 'done'),
     open(sub) {
       K.set('tab:speaking', sub)
       flow = null

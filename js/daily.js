@@ -8,16 +8,18 @@
   const K = V.kit
 
   const TASKS = [
-    { key: 'l179', name: '听力 179 考点词', unit: '词', target: 10, page: 'listening', sub: '179', icon: 'headphones' },
-    { key: 'dict', name: '信息听写', unit: '题', target: 10, page: 'listening', sub: 'info', icon: 'audio-lines' },
-    { key: 'r538', name: '阅读 538 同义替换', unit: '词', target: 20, page: 'reading', sub: '538', icon: 'repeat' },
-    { key: 'sent', name: '100 句翻译', unit: '句', target: 5, page: 'writing', sub: 'sent', icon: 'languages' },
-    { key: 'tense', name: '时态语态', unit: '题', target: 20, page: 'writing', sub: 'tense', icon: 'clock' },
-    { key: 'speak', name: '口语录音回答', unit: '题', target: 4, page: 'speaking', sub: 'p1', icon: 'mic' },
+    { key: 'l179', name: '听力 179 考点词', unit: '词', target: 10, page: 'listening', sub: '179', icon: 'headphones', min: 0.4 },
+    { key: 'dict', name: '信息听写', unit: '题', target: 10, page: 'listening', sub: 'info', icon: 'audio-lines', min: 0.5 },
+    { key: 'r538', name: '阅读 538 同义替换', unit: '词', target: 20, page: 'reading', sub: '538', icon: 'repeat', min: 0.3 },
+    { key: 'wv', name: '写作词汇', unit: '条', target: 10, page: 'writing', sub: 'wv', icon: 'book-a', min: 0.3, needs: 'priv' },
+    // Phrases before the sentences that use them; a saved plan keeps this order.
+    { key: 'sent', name: '翻译', unit: '句', target: 5, page: 'writing', sub: 'sent', icon: 'languages', min: 2 },
+    { key: 'tense', name: '时态语态', unit: '题', target: 20, page: 'writing', sub: 'tense', icon: 'clock', min: 0.3 },
+    { key: 'speak', name: '口语录音回答', unit: '题', target: 4, page: 'speaking', sub: 'p1', icon: 'mic', min: 2 },
   ]
   const WEEKLY = [
-    { key: 'read', name: '阅读模考', unit: '篇', target: 3, page: 'reading', sub: 'test' },
-    { key: 'write', name: '作文', unit: '篇', target: 2, page: 'writing', sub: 'task2' },
+    { key: 'read', name: '阅读', unit: '篇', target: 3, page: 'reading', sub: 'test', icon: 'book-open-text', min: 20 },
+    { key: 'write', name: '作文', unit: '篇', target: 2, page: 'writing', sub: 'task2', icon: 'notebook-pen', min: 40 },
   ]
   const ALL = TASKS.concat(WEEKLY)
 
@@ -36,6 +38,7 @@
 
   V.daily = {
     TASKS,
+    WEEKLY,
     count: key => (days()[today()] || {})[key] || 0,
     mark(key, n) {
       const all = days()

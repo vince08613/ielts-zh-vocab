@@ -1,0 +1,202 @@
+/* 今天: the start page. One "next step" with a start button, today's plan in order (vocabulary
+   training first, then the chosen 听说读写 tasks), a choice of how much to do today (精力好 /
+   一般 / 很累), and the week's reading and essays. Starting a task opens its page and starts
+   the drill, so there is nothing else to decide. */
+(function () {
+  'use strict'
+  const V = window.VocabApp
+  const { esc, icon } = V
+  const K = V.kit
+  const DEFAULT_PLAN = ['wv', 'sent', 'tense', 'speak']
+  const ENERGY = [{ value: 'good', label: '精力好' }, { value: 'mid', label: '一般' }, { value: 'low', label: '很累' }]
+  const WEEKDAY = '日一二三四五六'
+  // How each task's page starts the drill.
+  const START = {
+    l179: '[data-act="sd-start"][data-kind="mixed"]',
+    dict: '[data-act="d-start"]',
+    r538: '[data-act="sd-start"][data-kind="mixed"]',
+    sent: '[data-act="s-start"][data-kind="mixed"]',
+    wv: '[data-act="wv-start"][data-kind="today"]',
+    tense: '[data-act="g-start"]:not([data-weak])',
+  }
+
+  let root = null
+
+  const plan = () => K.get('today:plan', DEFAULT_PLAN)
+  const energy = () => K.get('today:energy', 'mid')
+  const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} 小时 ${Math.round(m % 60)} 分` : `${Math.max(1, Math.round(m))} 分钟`)
+
+  /** The vocabulary trainer as a plan item. */
+  function vocabItem(low) {
+    const T = V.trainer
+    const o = T.overview()
+    const s = T.session()
+    const due = o.due.length
+    const left = o.dayTotal
+    const mins = (low ? Math.min(40, due) : left) * o.secs / 60
+    const parts = [due ? `复习 ${due}` : '', o.newPlanned && !low ? `新词 ${o.newPlanned}` : '', o.learning.length && !low ? `待完成 ${o.learning.length}` : ''].filter(Boolean)
+    return {
+      key: 'vocab', name: low ? '词汇：最容易忘的' : '词汇训练', icon: 'brain',
+      done: low ? !due : left === 0,
+      detail: s ? `上次没练完 · 剩约 ${V.session.remaining(s, o.c, T.state)} 题` : parts.join(' · ') || '今天的词都练完了',
+      progress: o.d.ans ? `今天已答 ${o.d.ans} 题` : '',
+      mins: s ? V.session.remaining(s, o.c, T.state) * o.secs / 60 : mins,
+      run: () => {
+        V.go('train')
+        if (T.session())
+          return T.resume()
+        T.onHomeAct(low && due ? 'h-min' : 'h-daily')
+      },
+    }
+  }
+
+  function taskItem(t) {
+    const n = V.daily.count(t.key)
+    const locked = t.needs === 'priv' && !V.priv.get()
+    return {
+      key: t.key, name: t.name, icon: t.icon, locked,
+      done: n >= t.target,
+      detail: locked ? '需要先导入私人资料' : `${Math.min(n, t.target)} / ${t.target} ${t.unit}`,
+      progress: n > t.target ? `今天已做 ${n} ${t.unit}` : '',
+      mins: Math.max(0, t.target - n) * t.min,
+      pct: Math.min(1, n / t.target),
+      run: () => open(t),
+    }
+  }
+
+  /** Go to the task's page and press its start button once the page has rendered. */
+  function open(t) {
+    const sel = START[t.key]
+    const press = () => {
+      const b = sel && document.querySelector(`#view-${t.page} ${sel}`)
+      if (b && !b.disabled)
+        b.click()
+    }
+    const page = V.pages[t.page]
+    if (page && page.open)
+      page.open(t.sub)
+    if (location.hash === `#${t.page}`) {
+      V.go(t.page)
+      V.rerender()
+      press()
+    }
+    else {
+      window.addEventListener('hashchange', () => setTimeout(press, 0), { once: true })
+      V.go(t.page)
+    }
+  }
+
+  function items() {
+    const e = energy()
+    const chosen = plan().map(k => V.daily.TASKS.find(t => t.key === k)).filter(Boolean)
+    if (e === 'low') {
+      // One small thing: the most forgettable words, or the first unfinished task.
+      const v = vocabItem(true)
+      if (!v.done)
+        return [v]
+      const t = chosen.map(taskItem).find(x => !x.done && !x.locked)
+      return t ? [t] : [v]
+    }
+    const list = [vocabItem(false)].concat(chosen.map(taskItem))
+    return e === 'mid' ? list.slice(0, 4) : list
+  }
+
+  function weekHtml() {
+    return V.daily.WEEKLY.map((t) => {
+      const n = V.daily.weekCount(t.key)
+      return `<button type="button" class="td-week${n >= t.target ? ' done' : ''}" data-act="td-week" data-key="${t.key}">${icon(n >= t.target ? 'circle-check' : t.icon)}<span>${esc(t.name)}</span><b>${n}</b><small>/ ${t.target} ${t.unit}</small></button>`
+    }).join('')
+  }
+
+  function render() {
+    if (!root)
+      return
+    // Keep the plan editor open while ticking several boxes.
+    const editing = !!(root.querySelector('.td-edit') || {}).open
+    const all = items()
+    // A task that needs the private pack is listed, but never the next step until it is imported.
+    const list = all.filter(x => !x.locked)
+    const next = list.find(x => !x.done)
+    const doneN = list.filter(x => x.done).length
+    const left = list.filter(x => !x.done).reduce((m, x) => m + x.mins, 0)
+    const d = new Date()
+    const sprint = V.sprint.state()
+    const rows = all.map((x, i) => {
+      const isNext = x === next
+      if (x.locked) {
+        return `<li class="td-row locked"><span class="td-ic">${icon('lock')}</span>
+        <div class="td-name"><b>${esc(x.name)}</b><span class="muted">${esc(x.detail)}</span></div><span class="td-min muted">未载入</span>
+        <button type="button" class="btn ghost" data-act="td-run" data-i="${i}">${icon('upload')}<span>导入</span></button></li>`
+      }
+      return `<li class="td-row${x.done ? ' done' : ''}${isNext ? ' next' : ''}">
+        <span class="td-ic">${icon(x.done ? 'circle-check' : x.icon)}</span>
+        <div class="td-name"><b>${esc(x.name)}</b><span class="muted">${esc(x.detail)}${x.progress ? ` · ${esc(x.progress)}` : ''}</span></div>
+        <span class="td-min muted">${x.done ? '完成' : `约 ${fmtMin(x.mins)}`}</span>
+        <button type="button" class="btn${isNext ? ' primary' : x.done ? ' ghost' : ''}" data-act="td-run" data-i="${i}">${icon(x.done ? 'rotate-ccw' : 'play')}<span>${x.done ? '再练' : '开始'}</span></button></li>`
+    }).join('')
+    const opts = V.daily.TASKS.map(t => `<label class="sh-check"><input type="checkbox" data-act="td-plan" value="${t.key}"${plan().includes(t.key) ? ' checked' : ''}><span>${esc(t.name)}（${t.target} ${t.unit}）</span></label>`).join('')
+    root.innerHTML = `<div class="today">
+      <div class="td-head"><div><h2>今天</h2><span class="muted">${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${WEEKDAY[d.getDay()]}</span></div><span class="spacer"></span>
+        <div class="td-energy"><span class="label">今天状态</span>${V.seg('td-energy', ENERGY, energy())}</div></div>
+      <div class="td-progress"><div class="sbar" role="img" aria-label="完成 ${doneN} / ${list.length}"><span class="b-mastered" style="width:${(doneN / Math.max(1, list.length)) * 100}%"></span></div>
+        <span class="muted">完成 ${doneN} / ${list.length}${left ? ` · 还剩约 ${fmtMin(left)}` : ''}${V.sprint.todayMinutes() ? ` · 今天专注 ${V.sprint.todayMinutes()} 分钟` : ''}</span></div>
+      ${next ? `<section class="panel td-next"><span class="label">下一步</span>
+          <div class="td-next-main"><span class="td-next-ic">${icon(next.icon)}</span><div><b>${esc(next.name)}</b><span class="muted">${esc(next.detail)} · 约 ${fmtMin(next.mins)}</span></div></div>
+          <div class="td-next-actions"><div class="td-sprint"><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
+            <button type="button" class="btn primary lg" data-act="td-next">${icon('play')}<span>${sprint ? '继续' : '开始'}</span></button></div></section>`
+        : `<section class="panel td-next td-done">${icon('circle-check')}<div><b>今天的计划完成了</b><span class="muted">可以休息了。还想练的话，下面每一项都能再练一组。</span></div></section>`}
+      <h3 class="section-title">今天的计划</h3>
+      <ul class="td-list">${rows}</ul>
+      <h3 class="section-title">本周</h3><div class="td-weeks">${weekHtml()}</div>
+      <details class="td-edit"${editing ? ' open' : ''}><summary>${icon('settings')}<span>调整每天的计划</span></summary>
+        <div class="td-opts">${opts}</div><p class="muted">词汇训练每天都在第一项。“一般”只排前 4 项，“很累”只排一项最小的任务。</p></details>
+    </div>`
+  }
+
+  function onClick(e) {
+    const seg = e.target.closest('.seg button')
+    if (seg && root.contains(seg)) {
+      const name = seg.parentElement.dataset.name
+      if (name === 'td-energy')
+        K.set('today:energy', seg.dataset.value)
+      else if (name === 'td-sprint')
+        K.set('sprint:len', Number(seg.dataset.value))
+      return render()
+    }
+    const el = e.target.closest('[data-act]')
+    if (!el || !root.contains(el) || /^(INPUT|SELECT)$/.test(el.tagName))
+      return
+    const list = items()
+    if (el.dataset.act === 'td-next') {
+      const next = list.find(x => !x.done && !x.locked)
+      const len = Number(K.get('sprint:len', 15))
+      if (len && !V.sprint.state())
+        V.sprint.start(len)
+      return next && next.run()
+    }
+    if (el.dataset.act === 'td-run')
+      return list[Number(el.dataset.i)].run()
+    if (el.dataset.act === 'td-week')
+      return V.daily.go(el.dataset.key)
+  }
+
+  function onChange(e) {
+    if (e.target.dataset.act !== 'td-plan')
+      return
+    const keys = [...root.querySelectorAll('[data-act="td-plan"]')].filter(x => x.checked).map(x => x.value)
+    K.set('today:plan', V.daily.TASKS.map(t => t.key).filter(k => keys.includes(k)))
+    render()
+  }
+
+  V.pages = V.pages || {}
+  V.pages.today = {
+    mount(el) {
+      root = el
+      el.addEventListener('click', onClick)
+      el.addEventListener('change', onChange)
+      V.priv.onChange(() => V.isView('today') && render())
+    },
+    render,
+    busy: () => false,
+  }
+})()

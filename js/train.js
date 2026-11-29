@@ -45,6 +45,8 @@
   T.today = () => S.dayKey(Date.now(), T.cfg().dayStart)
   T.state = state
   T.session = () => session
+  // A training run or checkpoint is on screen (the app hides the navigation then).
+  T.busy = () => view === 'run' || view === 'cp'
   T.wordStatus = uid => S.wordStatus(db.get(`W:${uid}`), db.get(`${uid}|meaning`), db.get(`${uid}|spell`))
   const word = uid => V.byUid[uid]
   const save = () => db.setKV('session', session && !session.done ? session : undefined)
