@@ -126,6 +126,8 @@
     V.sprint.mount()
     // The private pack (handouts, writing vocabulary) loads after the first render.
     V.priv.onChange(() => {
+      if (active === 'reading' && V.kit.get('tab:reading') === 'papers')
+        return
       if (['today', 'writing', 'reading'].includes(active))
         V.rerender()
     })
