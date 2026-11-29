@@ -52,7 +52,7 @@
       ['hefengxian/my-ielts', 'https://github.com/hefengxian/my-ielts', `采用：雅思词汇真经 ${V.coreWords.length} 词与发音、听力 179 考点词 ${book('L179').count} 个（含真人录音）、阅读 538 考点词 ${book('R538').count} 个、72 组英美拼写、100 句翻译。校对后更正了 ${fixed} 处参考译文和 3 处拼写表条目。`, 'https://hefengxian.github.io/my-ielts/'],
       ['shah0150/awesome-IELTS', 'https://github.com/shah0150/awesome-IELTS', '一份 2020 年整理的链接合集。上面的第三方链接从中挑选，并逐个检查过能否打开。'],
       ['sallowayma-git/IELTS-practice', 'https://github.com/sallowayma-git/IELTS-practice', '借鉴了套题练习、答题卡、成绩记录和错题分析的做法。没有复制它的题库和代码：作者要求题库只供个人使用、不要公开传播，代码是 GPL 许可。'],
-      ['zeeklog/IELTS', 'https://github.com/zeeklog/IELTS', '剑桥真题的 PDF 和音频有版权，本站不转载。有正版书和音频时，可以在听力、阅读的答题卡里录入答案、选择本地音频来练，文件不会上传。', 'https://zeeklog.github.io/IELTS/'],
+      ['zeeklog/IELTS', 'https://github.com/zeeklog/IELTS', '分类浏览听说读写资料。站内「阅读真题训练」可直接练剑4–19；自己的听力音频可在答题卡里使用。', 'https://zeeklog.github.io/IELTS/'],
     ]
     root.innerHTML = `<div class="skill res">
       <div class="sk-head"><div class="sk-title"><h2>资源</h2></div></div>

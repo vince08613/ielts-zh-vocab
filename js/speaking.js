@@ -29,6 +29,10 @@
   let liveText = ''
   let stopPrep = null
   const takes = new Map()
+  const firstTakes = new Map()
+  let captureVersion = 0
+  let starting = false
+  const goals = ['把理由说清楚', '补一个具体例子', '改一处停顿或重音']
 
   const history = () => K.get('spk', [])
   const words = t => (t ? t.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).length : 0)
@@ -53,8 +57,11 @@
   }
 
   async function startRec(key, limit, label, autoStop) {
-    if (rec)
-      await stopRec()
+    if (starting) return
+    const version = ++captureVersion
+    starting = true
+    if (rec) await stopRec()
+    if (version !== captureVersion) return
     V.stopSpeech()
     let handle
     try {
@@ -64,6 +71,7 @@
           transcribe: K.get('spk:transcribe', true),
           lang: V.store.settings.accent,
           onText: (t) => {
+            if (version !== captureVersion) return
             liveText = t == null ? '' : t
             const box = body && body.querySelector('#sp-live')
             if (box)
@@ -73,9 +81,16 @@
         : timerOnly()
     }
     catch (e) {
+      if (version !== captureVersion) return
       V.toast(e && e.name === 'NotAllowedError' ? '没有麦克风权限：请在浏览器设置里允许本网站使用麦克风' : '无法开始录音，改为只计时')
       handle = timerOnly()
     }
+    if (version !== captureVersion) {
+      const discarded = await handle.stop()
+      if (discarded.url) URL.revokeObjectURL(discarded.url)
+      return
+    }
+    starting = false
     rec = { handle, key, label, started: Date.now(), limit, autoStop }
     renderBody()
   }
@@ -89,19 +104,18 @@
       r.stopTick()
     const out = await r.handle.stop()
     const prev = takes.get(r.key)
-    if (prev && prev.url)
-      URL.revokeObjectURL(prev.url)
+    if (prev?.url && prev !== firstTakes.get(r.key)) URL.revokeObjectURL(prev.url)
     const n = words(out.transcript)
     const take = {
-      url: out.url, type: out.type, secs: out.secs, transcript: out.transcript, words: n,
+      at: Date.now(), url: out.blob?.size ? out.url : '', type: out.type, secs: out.secs, transcript: out.transcript, words: n,
       wpm: n && out.secs >= 8 ? Math.round(n / (out.secs / 60)) : null,
       fillers: fillersOf(out.transcript), transcribed: r.handle.transcribing, timerOnly: !!r.handle.timerOnly,
     }
+    if (!take.url && out.url) URL.revokeObjectURL(out.url)
+    if (!firstTakes.has(r.key) && take.url) firstTakes.set(r.key, take)
     takes.set(r.key, take)
     K.set('spk', history().concat({ at: Date.now(), key: r.key, label: r.label, secs: Math.round(out.secs), words: n, wpm: take.wpm, fillers: take.fillers.reduce((a, [, c]) => a + c, 0), transcript: out.transcript }).slice(-200))
-    if (V.daily && /^p[12]:/.test(r.key))
-      V.daily.mark('speak', 1)
-    renderBody()
+    if (V.isView('speaking')) renderBody()
   }
 
   function judgeLength(secs, part) {
@@ -125,6 +139,11 @@
       ${fill ? `<div class="sp-fillers"><span class="label">口头禅</span><span class="chips">${fill}</span></div>` : ''}</div>`
   }
 
+  function mayCount(key, take) {
+    const studyDay = at => V.scheduler.dayKey(at, V.trainer.cfg().dayStart)
+    return take?.url && /^(p1|p2):/.test(key) && studyDay(take.at) === studyDay(Date.now())
+  }
+
   function recBlock(key, part, limit, label, autoStop) {
     if (rec && rec.key === key) {
       return `<div class="sp-rec live"><button type="button" class="sp-recbtn on" data-act="sp-stop">${icon('square')}<span>停止</span></button>
@@ -132,8 +151,15 @@
         ${rec.handle.transcribing ? `<p id="sp-live" class="sp-live" lang="en" aria-live="polite">${esc(liveText)}</p>` : `<span class="muted">${rec.handle.timerOnly ? '只计时' : '录音中'}</span>`}</div>`
     }
     const take = takes.get(key)
+    const first = firstTakes.get(key)
+    const goal = K.get('spk:goal:'+key,'')
+    const comparison = first && first !== take ? '<details><summary>对照首录</summary>'+takeHtml(first,part)+'</details>' : ''
+    const canCount = mayCount(key, take)
+    const credited = V.daily.credited('speak', key)
+    const controls = take?.url ? '<div class="sp-revision"><label>再录一次时，想改哪一点？<select class="text-input" aria-label="改进目标" data-sp-goal="'+esc(key)+'"><option value="">选择一项</option>'+goals.map(g=>'<option '+(goal===g?'selected':'')+'>'+g+'</option>').join('')+'</select></label>'+comparison+
+      (canCount ? '<button type="button" class="btn" data-act="sp-credit" data-key="'+esc(key)+'" '+(credited?'disabled':'')+'>'+(credited?'今天已计入这道题':'我已完整回答，计入今天')+'</button>' : '')+'</div>' : ''
     return `<div class="sp-rec"><button type="button" class="sp-recbtn" data-act="sp-rec" data-key="${esc(key)}" data-part="${part}" data-limit="${limit || 0}" data-label="${esc(label)}" data-auto="${autoStop ? 1 : 0}">${icon('mic')}<span>${take ? '重新录' : '录音回答'}</span></button>
-      ${take ? takeHtml(take, part) : ''}</div>`
+      ${take ? takeHtml(take, part) + controls : ''}</div>`
   }
 
   /* ---------- Part 1 ---------- */
@@ -327,13 +353,26 @@
     renderBody()
   }
 
+  function cancelPending() {
+    captureVersion++
+    starting = false
+  }
+
   function leave() {
+    cancelPending()
+    if (stopPrep) {stopPrep(); stopPrep = null}
     if (rec)
       stopRec()
     V.stopSpeech()
   }
 
+  window.addEventListener('pagehide', leave)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && V.isView('speaking')) leave()
+  })
+
   async function onAct(name, el) {
+    if (['sub','sp-back','sp-next','sp-prev','sp-p1','sp-p2','sp-p3'].includes(name)) cancelPending()
     if (name.startsWith('sp-sayp3-')) {
       const c = S.part2.find(x => x.id === flow.id)
       return say(c.part3[Number(name.slice(9))])
@@ -351,8 +390,10 @@
         flow = { part: 'p1', id: el.dataset.id, stage: 'q', qi: 0 }
         S.part1.find(x => x.id === el.dataset.id).q.forEach((_, i) => {
           const old = takes.get(`p1:${el.dataset.id}:${i}`)
-          if (old && old.url)
-            URL.revokeObjectURL(old.url)
+          const first = firstTakes.get(`p1:${el.dataset.id}:${i}`)
+          if (first?.url && first !== old) URL.revokeObjectURL(first.url)
+          firstTakes.delete(`p1:${el.dataset.id}:${i}`)
+          if (old?.url) URL.revokeObjectURL(old.url)
           takes.delete(`p1:${el.dataset.id}:${i}`)
         })
         renderBody()
@@ -398,6 +439,11 @@
         return window.scrollTo(0, 0)
       case 'sp-rec':
         return startRec(el.dataset.key, Number(el.dataset.limit), el.dataset.label, el.dataset.auto === '1')
+      case 'sp-credit': {
+        if (!mayCount(el.dataset.key, takes.get(el.dataset.key)) || V.daily.credited('speak',el.dataset.key)) return
+        V.daily.mark('speak', 1, el.dataset.key)
+        return renderBody()
+      }
       case 'sp-stop':
         return stopRec()
       case 'sp-hideq':
@@ -418,6 +464,7 @@
         onAct,
         async onSeg(name, value) {
           if (name === 'sp-stage' && flow) {
+            cancelPending()
             if (rec)
               await stopRec()
             if (value === 'prep')
@@ -431,6 +478,7 @@
             K.set(`spk:notes:${flow.id}`, e.target.value)
         },
         onChange(e) {
+          if (e.target.dataset.spGoal) K.set('spk:goal:'+e.target.dataset.spGoal, e.target.value)
           if (e.target.dataset.act === 'sp-transcribe')
             K.set('spk:transcribe', e.target.checked)
         },

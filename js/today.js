@@ -13,7 +13,7 @@
   // How each task's page starts the drill.
   const START = {
     l179: '[data-act="sd-start"][data-kind="mixed"]',
-    dict: '[data-act="d-start"]',
+    dict: '[data-act="d-resume"], #view-listening [data-act="d-start"]',
     r538: '[data-act="sd-start"][data-kind="mixed"]',
     sent: '[data-act="s-start"][data-kind="mixed"]',
     wv: '[data-act="wv-start"][data-kind="today"]',
@@ -27,17 +27,17 @@
   const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} 小时 ${Math.round(m % 60)} 分` : `${Math.max(1, Math.round(m))} 分钟`)
 
   /** The vocabulary trainer as a plan item. */
-  function vocabItem(low) {
+  function vocabItem() {
     const T = V.trainer
     const o = T.overview()
     const s = T.session()
     const due = o.due.length
     const left = o.dayTotal
-    const mins = (low ? Math.min(40, due) : left) * o.secs / 60
-    const parts = [due ? `复习 ${due}` : '', o.newPlanned && !low ? `新词 ${o.newPlanned}` : '', o.learning.length && !low ? `待完成 ${o.learning.length}` : ''].filter(Boolean)
+    const mins = left * o.secs / 60
+    const parts = [due ? `复习 ${due}` : '', o.newPlanned ? `新词 ${o.newPlanned}` : '', o.learning.length ? `待完成 ${o.learning.length}` : ''].filter(Boolean)
     return {
-      key: 'vocab', name: low ? '词汇：最容易忘的' : '词汇训练', icon: 'brain',
-      done: low ? !due : left === 0,
+      key: 'vocab', name: '词汇训练', icon: 'brain',
+      done: !s && left === 0,
       detail: s ? `上次没练完 · 剩约 ${V.session.remaining(s, o.c, T.state)} 题` : parts.join(' · ') || '今天的词都练完了',
       progress: o.d.ans ? `今天已答 ${o.d.ans} 题` : '',
       mins: s ? V.session.remaining(s, o.c, T.state) * o.secs / 60 : mins,
@@ -45,7 +45,7 @@
         V.go('train')
         if (T.session())
           return T.resume()
-        T.onHomeAct(low && due ? 'h-min' : 'h-daily')
+        T.onHomeAct('h-daily')
       },
     }
   }
@@ -86,19 +86,45 @@
     }
   }
 
+  function openPapers(dueOnly) {
+    K.set('paper:wantDue', dueOnly)
+    V.pages.reading.open('papers')
+    V.go('reading')
+  }
+
+  function expressionItem() {
+    const o = V.expressions.overview()
+    return {
+      key:'expr', name:'回忆一个表达', icon:'repeat', mins:2,
+      detail:o.pending ? '继续刚才的一条' : o.today ? '今天已练 '+o.today+' 条' : o.due ? o.due+' 条到期，先练一条' : '补出英文，再试着用它说一句',
+      done:!o.pending && (o.today > 0 || !o.available),
+      run() { V.expressions.begin(); V.pages.reading.open('expr'); V.go('reading') },
+    }
+  }
+
   function items() {
     const e = energy()
+    const expr = expressionItem()
+    if (e === 'low') return [expr]
+    const list = []
+    const overdue = V.papers.due()
+    const total = overdue.length
+    if (total) list.push({key:'paper-due', name:'阅读错题重练', icon:'book-open-text', done:false,
+      detail:total+' 题到期，先做同一篇', mins:Math.max(1, overdue.filter(x => x.paper===overdue[0].paper).length)*1.5,
+      run:()=>openPapers(true)})
+    const exp = V.expressions.overview()
+    if (exp.pending || exp.due && !expr.done) list.push(expr)
+    list.push(vocabItem())
     const chosen = plan().map(k => V.daily.TASKS.find(t => t.key === k)).filter(Boolean)
-    if (e === 'low') {
-      // One small thing: the most forgettable words, or the first unfinished task.
-      const v = vocabItem(true)
-      if (!v.done)
-        return [v]
-      const t = chosen.map(taskItem).find(x => !x.done && !x.locked)
-      return t ? [t] : [v]
+    if (e === 'mid' && chosen.length) {
+      // Rotate the selected skills by study day, keeping the list stable during the day.
+      const key = V.scheduler.dayKey(Date.now(),V.trainer.cfg().dayStart)
+      const first = Math.floor(Date.parse(key+'T00:00:00Z') / 86400000) % chosen.length
+      chosen.push(...chosen.splice(0, first))
     }
-    const list = [vocabItem(false)].concat(chosen.map(taskItem))
-    return e === 'mid' ? list.slice(0, 4) : list
+    list.push(...chosen.map(taskItem))
+    if (e !== 'mid') return list
+    return list.filter(x=>!x.locked).concat(list.filter(x=>x.locked)).slice(0,4)
   }
 
   function weekHtml() {
@@ -142,15 +168,15 @@
         <span class="muted">完成 ${doneN} / ${list.length}${left ? ` · 还剩约 ${fmtMin(left)}` : ''}${V.sprint.todayMinutes() ? ` · 今天专注 ${V.sprint.todayMinutes()} 分钟` : ''}</span></div>
       ${next ? `<section class="panel td-next"><span class="label">下一步</span>
           <div class="td-next-main"><span class="td-next-ic">${icon(next.icon)}</span><div><b>${esc(next.name)}</b><span class="muted">${esc(next.detail)} · 约 ${fmtMin(next.mins)}</span></div></div>
-          <div class="td-next-actions"><div class="td-sprint"><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
+          <div class="td-next-actions"><div class="td-sprint"${energy() === 'low' ? ' hidden' : ''}><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
             <button type="button" class="btn primary lg" data-act="td-next">${icon('play')}<span>${sprint ? '继续' : '开始'}</span></button></div></section>`
         : `<section class="panel td-next td-done">${icon('circle-check')}<div><b>今天的计划完成了</b><span class="muted">可以休息了。还想练的话，下面每一项都能再练一组。</span></div></section>`}
-      <div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">回到原文找证据，独立再答一次</span></div><div class="row-actions"><button class="btn" data-act="td-papers">进入题库</button><button class="btn primary" data-act="td-paper-due">今日重练 · ${V.papers.due().length} 题</button></div></div>
+      <div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">回到原文找证据，独立再答一次</span></div><div class="row-actions"><button class="btn" data-act="td-papers">进入题库</button><button class="btn" data-act="td-expr">表达回忆</button>${V.papers.due().length ? '<button class="btn primary" data-act="td-paper-due">今日重练 · '+V.papers.due().length+' 题</button>' : ''}</div></div>
       <h3 class="section-title">今天的计划</h3>
       <ul class="td-list">${rows}</ul>
       <h3 class="section-title">本周</h3><div class="td-weeks">${weekHtml()}</div>
       <details class="td-edit"${editing ? ' open' : ''}><summary>${icon('settings')}<span>调整每天的计划</span></summary>
-        <div class="td-opts">${opts}</div><p class="muted">词汇训练每天都在第一项。“一般”只排前 4 项，“很累”只排一项最小的任务。</p></details>
+        <div class="td-opts">${opts}</div><p class="muted">“一般”优先安排到期的阅读复习，每天轮换所选科目，最多四项。“很累”只练一个表达。</p></details>
     </div>`
   }
 
@@ -171,15 +197,13 @@
     if (el.dataset.act === 'td-next') {
       const next = list.find(x => !x.done && !x.locked)
       const len = Number(K.get('sprint:len', 15))
-      if (len && !V.sprint.state())
+      if (energy() !== 'low' && len && !V.sprint.state())
         V.sprint.start(len)
       return next && next.run()
     }
-    if (['td-papers','td-paper-due'].includes(el.dataset.act)) {
-      K.set('paper:wantDue',el.dataset.act === 'td-paper-due')
-      V.pages.reading.open('papers')
-      return V.go('reading')
-    }
+    if (['td-papers','td-paper-due'].includes(el.dataset.act))
+      return openPapers(el.dataset.act === 'td-paper-due')
+    if (el.dataset.act === 'td-expr') return expressionItem().run()
     if (el.dataset.act === 'td-run')
       return list[Number(el.dataset.i)].run()
     if (el.dataset.act === 'td-week')
@@ -200,7 +224,6 @@
       root = el
       el.addEventListener('click', onClick)
       el.addEventListener('change', onChange)
-      V.priv.onChange(() => V.isView('today') && render())
     },
     render,
     busy: () => false,

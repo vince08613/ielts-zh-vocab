@@ -14,6 +14,7 @@
   const TABS = [
     { value: 'test', label: '原创模考', icon: 'book-open-text' },
     { value: 'papers', label: '阅读真题训练', icon: 'book-open-text' },
+    { value: 'expr', label: '表达回忆', icon: 'repeat' },
     { value: 'bank', label: '题库', icon: 'library' },
     { value: '538', label: '538 同义替换', icon: 'repeat' },
     { value: 'sheet', label: '答题卡', icon: 'clipboard-list' },
@@ -411,6 +412,7 @@
     }
     if (tab === '538')
       return drill.render(body)
+    if (tab === 'expr') return V.expressions.render(body)
     if (tab === 'papers') return V.papers.render(body)
     if (tab === 'bank')
       return V.bank.render(body)
@@ -473,6 +475,7 @@
       K.set('tab:reading', el.dataset.value)
       return render()
     }
+    if (name.startsWith('ex-') && tab === 'expr') return V.expressions.act(name, body)
     if (name.startsWith('sd-'))
       return drill.act(name, el)
     if (name.startsWith('bk-'))
@@ -595,6 +598,7 @@
           }
         },
         onInput(e) {
+          if (tab === 'expr') return V.expressions.input(e.target)
           if (tab === 'bank')
             return V.bank.onInput(e)
           if (tab === '538')
@@ -603,6 +607,10 @@
             setAnswer(e.target.dataset.n, e.target.value)
         },
         onKeydown(e) {
+          if (tab === 'expr' && e.target.id === 'ex-answer' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !e.repeat) {
+            e.preventDefault()
+            return V.expressions.act('ex-submit', body)
+          }
           if (tab === 'bank')
             return V.bank.onKeydown(e)
           if (tab === '538')

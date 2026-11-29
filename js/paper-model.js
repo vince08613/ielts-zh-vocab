@@ -37,7 +37,7 @@
       const old = plan[id]
       if (ok === false || run.unsure[n]) {
         plan[id] = { paper: paper.id, n, anchor: now, step: 0, due: dayAfter(now, 1) }
-      } else if (answer.trim() && run.retry && old && old.due <= now) {
+      } else if (ok === true && run.retry && old && old.due <= now) {
         const step = old.step + 1
         if (step >= intervals.length) delete plan[id]
         else plan[id] = { ...old, step, due: Math.max(dayAfter(now, 1), dayAfter(old.anchor, intervals[step])) }

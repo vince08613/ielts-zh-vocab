@@ -111,6 +111,7 @@
     if (document.visibilityState !== 'visible')
       return
     V.trainer.onResume()
+    if (active === 'today') page('today').render()
     V.refreshBadges()
   }
 

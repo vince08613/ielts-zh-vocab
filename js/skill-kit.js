@@ -112,11 +112,17 @@
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
     const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || ''
-    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
     const chunks = []
-    rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data)
     const started = Date.now()
-    rec.start(1000)
+    let rec
+    try {
+      rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data)
+      rec.start(1000)
+    } catch (err) {
+      stream.getTracks().forEach(t => t.stop())
+      throw err
+    }
     let finalText = ''
     let interim = ''
     let sr = null

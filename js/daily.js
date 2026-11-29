@@ -40,11 +40,17 @@
     TASKS,
     WEEKLY,
     count: key => (days()[today()] || {})[key] || 0,
-    mark(key, n) {
+    credited(key, id) { return (days()[today()]?.units?.[key] || []).includes(id) },
+    mark(key, n, id) {
       const all = days()
       const d = today()
       const rec = all[d] || {}
       const task = TASKS.find(t => t.key === key)
+      if (id) {
+        const units = (rec.units ||= {})[key] ||= []
+        if (units.includes(id)) return
+        units.push(id)
+      }
       const before = rec[key] || 0
       rec[key] = before + (n || 1)
       all[d] = rec

@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v5-mx1v67k6'
+const CACHE = 'ielts-zh-vocab-v6-mx1wk8hy'
 const ASSETS = [
   './',
   'index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   'data/vocabulary.js',
   'data/skills.js',
   'data/reading.js',
+  'data/cambridge-reading.json',
   'data/writing.js',
   'data/sent-keys.js',
   'data/grammar.js',
@@ -40,6 +41,7 @@ const ASSETS = [
   'js/writing-handouts.js',
   'js/wv-drill.js',
   'js/syn-drill.js',
+  'js/expression-practice.js',
   'js/daily.js',
   'js/today.js',
   'js/focus.js',
@@ -66,7 +68,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('ielts-zh-vocab-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
@@ -91,6 +93,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('index.html'))),
+      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ||
+        (req.mode === 'navigate' && await caches.match('index.html')) || Response.error()),
   )
 })

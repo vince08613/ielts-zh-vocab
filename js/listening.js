@@ -34,14 +34,22 @@
   const dRun = () => K.get('dictrun', null)
   const dSave = r => K.set('dictrun', r)
 
-  function dStart() {
+  function dStart(weak = false) {
     const c = dCfg()
-    const items = Array.from({ length: RUN_LEN }, () => A.makeDictation(c.kind === 'mixed' ? '' : c.kind, Math.random))
-    dSave({ active: true, kind: c.kind, items, pos: 0, answers: [], plays: 0, started: Date.now() })
+    const kind = weak ? weakest(K.get('dictstats', {})) : c.kind
+    if (weak && !kind) return
+    const items = Array.from({ length: weak ? 3 : RUN_LEN }, () => A.makeDictation(kind === 'mixed' ? '' : kind, Math.random))
+    dSave({ active: true, kind, items, pos: 0, answers: [], plays: 0, started: Date.now() })
     dLast = null
     dSummary = null
     renderBody()
     dFocus()
+  }
+
+  function weakest(stats) {
+    const misses = k => stats[k].n - stats[k].ok
+    return Object.keys(A.KINDS).filter(k => stats[k]?.n && misses(k) > 0)
+      .sort((a,b) => stats[a].ok/stats[a].n - stats[b].ok/stats[b].n || misses(b)-misses(a))[0]
   }
 
   function dPlay() {
@@ -94,6 +102,7 @@
     if (V.daily)
       V.daily.mark('dict', 1)
     r.pos++
+    r.draft = ''
     r.plays = 0
     if (r.pos >= r.items.length) {
       dSummary = { items: r.items, answers: r.answers, secs: (Date.now() - r.started) / 1000 }
@@ -106,7 +115,7 @@
     const pos = r.pos
     setTimeout(() => {
       const cur = dRun()
-      if (cur && cur.active && cur.pos === pos && !cur.plays && body.querySelector('#d-answer'))
+      if (!document.hidden && V.isView('listening') && tab === 'info' && cur?.started === r.started && cur.active && cur.pos === pos && !cur.plays && body.querySelector('#d-answer'))
         dPlay()
     }, 900)
   }
@@ -151,12 +160,13 @@
         <div class="sd-q panel">
           <div class="sd-prompt"><button type="button" class="sd-play" data-act="d-play"${locked ? ' disabled' : ''} title="播放" aria-label="播放">${icon('volume-2')}<span>${locked ? '已播放' : r.plays ? '再听一遍' : '播放'}</span></button>
             <div class="sd-meta"><b lang="en">${esc(item.prompt)}</b><span class="muted">${c.once ? '只播一遍' : `已听 ${r.plays} 遍`}</span></div></div>
-          <div class="sd-inputs"><input id="d-answer" class="text-input sd-input" type="text" lang="en" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="${esc(item.prompt)}"></div>
+          <div class="sd-inputs"><input id="d-answer" class="text-input sd-input" type="text" value="${esc(r.draft || '')}" lang="en" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="${esc(item.prompt)}"></div>
           <div class="sk-actions"><span class="spacer"></span><button type="button" class="btn primary" data-act="d-submit">${icon('check')}<span>提交</span></button></div></div>
         ${dFeedback()}</div>`
     }
     const stats = K.get('dictstats', {})
     const kinds = Object.keys(A.KINDS)
+    const weak = weakest(stats)
     const statRows = kinds.map((k) => {
       const s = stats[k]
       return `<div class="d-stat"><span>${esc(A.KINDS[k])}</span><b>${s ? K.pct(s.ok, s.n) : '—'}</b><small class="muted">${s ? `${s.n} 题` : ''}</small></div>`
@@ -171,6 +181,7 @@
         <div class="sk-actions"><span class="muted">${V.store.settings.accent === 'en-US' ? '美音' : '英音'} · 系统语音朗读</span><span class="spacer"></span>
           <button type="button" class="btn primary lg" data-act="d-start">${icon('play')}<span>开始 ${RUN_LEN} 题</span></button></div>
       </div>
+      ${weak && !r ? `<div class="panel rd-full"><div><b>专项听写 · ${esc(A.KINDS[weak])}</b><p class="muted">此前答错 ${stats[weak].n-stats[weak].ok} / ${stats[weak].n} 题</p></div><button type="button" class="btn" data-act="d-weak">换三道同类题</button></div>` : ''}
       <h3 class="section-title">各题型正确率</h3>
       <div class="d-stats">${statRows}</div></div>`
   }
@@ -321,6 +332,7 @@
       return drill.act(name, el)
     switch (name) {
       case 'd-start': return dStart()
+      case 'd-weak': return dStart(true)
       case 'd-play': return dPlay()
       case 'd-submit': return dSubmit()
       case 'd-replay-last':
@@ -388,6 +400,7 @@
           }
         },
         onInput(e) {
+          if (e.target.id==='d-answer') {const r=dRun(); if (r?.active) {r.draft=e.target.value; dSave(r)} return}
           if (tab === '179')
             drill.onInput(e)
           if (e.target.id === 'sp-search') {

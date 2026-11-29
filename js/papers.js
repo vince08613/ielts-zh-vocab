@@ -6,6 +6,7 @@
   const reasons = ['定位错段','没看懂同义替换','漏看限定词','混淆 False 和 Not Given','拼写或字数','其他']
   let body, run, paper, timer, ready = false, epoch = 0, selection, keyPaper
   let active = false
+  let onlyOriginal = false, selectedTest = 0
   const plan = () => K.get('paper:plan', {})
   const index = () => K.get('paper:attempts', [])
   const due = () => M.due(plan())
@@ -17,7 +18,7 @@
   const match = (a,b) => !!V.answers.match(a,b)
   const button = (act, label, attr = '', primary = false) =>
     '<button type="button" class="btn' + (primary ? ' primary' : '') + '" data-paper="' + act + '" ' + attr + '>' + esc(label) + '</button>'
-  const ref = p => '剑' + p.book + ' · Test ' + p.test + ' · Passage ' + p.part
+  const ref = p => p.original ? '原创判断题' : '剑' + p.book + ' · Test ' + p.test + ' · Passage ' + p.part
   const title = p => p.title || ref(p)
   function listingTitle(p) {
     if (p.title) return p.title
@@ -25,6 +26,11 @@
     return first ? first.slice(0,82)+(first.length>82?'…':'') : ref(p)
   }
   function getPaper(id) {
+    if (id === L.demo.id) return L.demo
+    if (id.endsWith('-gap')) {
+      const p = L.papers.get(id.slice(0,-4))
+      return p && {...p,id,questions:p.gaps || [],localDrill:true,cloze:true}
+    }
     if (!id.endsWith('-loc')) return L.papers.get(id)
     const p = L.papers.get(id.slice(0,-4))
     return p && { ...p, id, questions: p.locate || [], localDrill: true }
@@ -64,14 +70,15 @@
     let book = K.get('paper:book',books[0])
     if (!books.includes(book)) book = books[0]
     const record = index()
-    const file = '<label class="btn file-pick">导入私人题包<input type="file" accept=".json,application/json" data-paper-file aria-label="导入私人题包"></label>'
+    const file = '<label class="btn file-pick">导入本机题包<input type="file" accept=".json,application/json" data-paper-file aria-label="导入私人题包"></label>'
     const history = record.map(a => {
       const p = getPaper(a.paper)
       if (!p) return ''
-      return '<li class="sh-row"><span>' + esc(ref(p)) + (p.localDrill ? ' · 定位' : ' · 原题') + ' · ' + K.date(a.at) + '</span>' +
+      return '<li class="sh-row"><span>' + esc(ref(p)) + (p.cloze ? ' · 填空' : p.localDrill ? ' · 定位' : p.original ? '' : ' · 原题') + ' · ' + K.date(a.at) + '</span>' +
         button('resume',a.phase === 'run' ? '继续做题' : '继续复盘','data-id="' + esc(a.id) + '"') + '</li>'
-    }).reverse()
-    const rows = lib.filter(p => p.book === book).map(p => {
+    }).filter(Boolean).reverse()
+    const chosen = lib.filter(p => (onlyOriginal || p.book === book) && (!onlyOriginal || p.questions.length) && (!selectedTest || p.test === selectedTest))
+    const rows = chosen.map(p => {
       const attr = 'data-id="'+esc(p.id)+'"'
       const keys = keyFor(p.id)
       const missing = p.questions.filter(q => !(keys[q.n] || q.keys).length).length
@@ -79,18 +86,24 @@
         (p.questions.length ? p.questions.length+' 道原题'+(missing ? ' · '+missing+' 题待补答案' : '') : '待补原书题页')+
         (p.issues.length ? ' · '+esc(p.issues.join('、')) : '')+'</span></div><div class="row-actions">'+
         (p.questions.length ? button('start','做原题',attr,true) + button('keys','补答案表',attr) : '')+
+        (p.gaps?.length ? button('start','原句定位填空','data-id="'+p.id+'-gap"') : '')+
         (p.locate?.length ? button('start','原文定位练习','data-id="'+p.id+'-loc"') : '')+
-        (!p.questions.length && !p.locate?.length ? button('start','读原文',attr) : '')+'</div></li>'
+        (!p.questions.length && !p.locate?.length && !p.gaps?.length ? button('start','读原文',attr) : '')+'</div></li>'
     }).join('')
+    const latest = [...record].reverse().find(a => a.phase === 'run' && getPaper(a.paper))
     const clips = K.get('paper:clips',[])
     body.innerHTML = '<div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">'+
-      (lib.length ? lib.length+' 篇原文 · '+lib.reduce((a,p)=>a+p.questions.length,0)+' 道原书题 · 保存于此浏览器' :
-        '在本设备选择 cambridge-reading.json，导入后即可开始。')+'</span></div>'+file+'</div>'+
-      '<div class="sk-actions">'+button('due','今日重练 · '+due().length+' 题')+
-      (books.length ? '<label>选择册数 <select class="text-input" data-book>'+books.map(b=>'<option '+(b===book?'selected':'')+' value="'+b+'">剑桥 '+b+'</option>').join('')+'</select></label>' : '')+'</div>'+
+      (lib.length ? lib.length+' 篇原文 · '+lib.reduce((a,p)=>a+p.questions.length,0)+' 道原书题 · '+lib.reduce((a,p)=>a+(p.locate?.length || 0),0)+' 道段落定位 · '+lib.reduce((a,p)=>a+(p.gaps?.length || 0),0)+' 道配套定位填空' :
+        '可以先练一组判断题，也可以导入自己的题包。')+'</span></div>'+file+'</div>'+
+      (L.warning ? '<div class="panel" role="status">'+esc(L.warning)+button('retry-load','重新加载')+'</div>' : '')+
+      '<div class="sk-actions">'+button('demo','判断题辨析 · 6 题')+(due().length ? button('due','今日重练 · '+due().length+' 题') : '')+
+      (latest ? button('resume','继续上次 · '+ref(getPaper(latest.paper)), 'data-id="'+esc(latest.id)+'"',true) : '')+
+      (books.length ? '<label>册数 <select class="text-input" data-book '+(onlyOriginal?'disabled':'')+'>'+books.map(b=>'<option '+(b===book?'selected':'')+' value="'+b+'">剑桥 '+b+'</option>').join('')+'</select></label>'+
+        '<label>套数 <select class="text-input" data-paper-test>'+[0,...new Set(lib.map(p=>p.test).sort((a,b)=>a-b))].map(n=>'<option value="'+n+'" '+(selectedTest===n?'selected':'')+'>'+(n?'Test '+n:'全部')+'</option>').join('')+'</select></label>'+
+        '<label class="sh-check"><input type="checkbox" data-original '+(onlyOriginal?'checked':'')+'>只看有原书题的篇目（跨册）</label>' : '')+'</div>'+
       (history.length ? '<details class="panel"><summary>练习记录 · '+history.length+'</summary><ul class="sh-list">'+history.join('')+'</ul></details>' : '')+
-      '<ul class="sh-list">'+rows+'</ul>'+
-      (clips.length ? '<details class="panel"><summary>表达收藏 · '+clips.length+'</summary>'+clips.map(c=>'<p><b>'+esc(c.from)+'</b> → '+esc(c.to)+'<br>'+esc(c.sentence)+'<br><small>'+esc(c.source)+'</small></p>').join('')+'</details>' : '')
+      (chosen.length ? '<ul class="sh-list paper-list">'+rows+'</ul>' : lib.length ? '<p class="muted">此筛选下没有篇目，可以切换套数。</p>' : '')+
+      (clips.length ? '<details class="panel"><summary>表达收藏 · '+clips.length+'</summary>'+button('expressions','用收藏练回忆')+clips.map(c=>'<p><b>'+esc(c.from)+'</b> → '+esc(c.to)+'<br>'+esc(c.sentence)+'<br><small>'+esc(c.source)+'</small></p>').join('')+'</details>' : '')
   }
   function start(id, numbers, retry = false) {
     const p = getPaper(id)
@@ -121,7 +134,7 @@
   function beginDue() {
     const list = due()
     if (!list.length) return V.toast('今天没有到期的阅读题')
-    if (!getPaper(list[0].paper)) return V.toast('先导入这份记录对应的私人阅读题包')
+    if (!getPaper(list[0].paper)) return V.toast('请先导入这条记录对应的题包')
     const id = list[0].paper
     start(id,list.filter(x=>x.paper===id).map(x=>x.n),true)
   }
@@ -144,7 +157,7 @@
     const rev = run.phase==='review'
     const r = rev ? review() : {}
     const f = rev && run.first[q.n]
-    const instructions = paper.localDrill ? '从原文中找出对应这条中文线索的段落。' :
+    const instructions = paper.cloze ? '找到原文对应句，填入一个英文单词。' : paper.localDrill ? '从原文中找出对应这条中文线索的段落。' :
       q.limit ? (q.limit===1?'ONE WORD ONLY':'NO MORE THAN '+(q.limit===3?'THREE':q.limit)+' WORDS') :
       q.options.includes('NOT GIVEN') ? 'Choose TRUE, FALSE or NOT GIVEN.' : '根据原题选择答案。'
     const plate = q.plate==null ? '' : '<details class="paper-plate" open><summary>原题页与选项</summary><button class="paper-zoom" type="button" data-paper="zoom" aria-label="放大原题页"><img src="'+paper.plates[q.plate]+'" alt="含第 '+q.n+' 题的完整原题图表与选项">放大原图</button></details>'
@@ -157,7 +170,7 @@
         (r.second ? second : input(q,r.draft)+button('second','提交独立二答'))+button('reveal','看解析') : evidenceHtml(q,r))+
       '<p>错因</p><div class="chips">'+reasons.map((s,i)=>'<button class="chip-btn" data-paper="reason" data-i="'+i+'" aria-pressed="'+(r.reason===s)+'">'+s+'</button>').join('')+'</div>'+
       (r.seen ? '<details class="paper-pair"><summary>收藏表达</summary><label>题干表达<input class="text-input" data-pair="from" value="'+esc(r.from??q.why?.keyword??'')+'"></label><label>原文表达<input class="text-input" data-pair="to" value="'+esc(r.to??q.why?.phrase??'')+'"></label><label>原句<textarea class="text-input" data-pair="sentence">'+esc(r.sentence??(r.evidence?.text || sourceSentence(q)))+'</textarea></label>'+button('clip','保存表达')+'</details>' : '')
-    return '<div class="rd-group"><h3>第 '+q.n+' 题</h3>'+result+plate+'<p class="rd-instr">'+esc(instructions)+'</p><p lang="'+(paper.localDrill?'zh':'en')+'">'+esc(q.prompt)+'</p>'+entry+'</div>'
+    return '<div class="rd-group"><h3>第 '+q.n+' 题</h3>'+result+plate+'<p class="rd-instr">'+esc(instructions)+'</p><p lang="'+(paper.localDrill && !paper.cloze?'zh':'en')+'">'+esc(q.prompt)+'</p>'+entry+'</div>'
   }
   function sourceSentence(q) {
     const w=q.why
@@ -190,7 +203,8 @@
       }
       html+=esc(p.text.slice(at))
       return '<div class="rd-para" data-paragraph="'+i+'"><b class="rd-letter">'+esc(p.label)+'</b><div><p class="rd-p" data-text="'+i+'">'+html+'</p>'+
-        p.images.map(src=>'<img class="paper-image" alt="原文插图" src="'+src+'">').join('')+'</div></div>'
+        p.images.map(src=>'<img class="paper-image" alt="原文插图" src="'+src+'">').join('')+
+        (r?.seen && p.translation?.length ? '<details class="paper-translation"><summary>'+esc(p.label)+' 段参考译文</summary><p>'+p.translation.map(esc).join(' ')+'</p></details>' : '')+'</div></div>'
     }).join('')
   }
   function draw() {
@@ -206,7 +220,7 @@
     const tools = rev ? (!review().seen && !review().second ? button('evidence','记为本题证据') : '') :
       button('mark','划关键词')+button('clear','清除划线')
     body.innerHTML='<section class="rd-run paper-desk'+(run.pane==='q'?' show-q':'')+'"><div class="rd-bar">'+button('home','返回题库')+
-      '<strong>'+ref(paper)+'</strong><span class="tag">'+(run.retry?'今日重练':paper.localDrill?'配套定位练习':'原书题')+'</span><span class="spacer"></span>'+
+      '<strong>'+ref(paper)+'</strong><span class="tag">'+(run.retry?'今日重练':paper.cloze?'原句定位填空':paper.localDrill?'配套定位练习':paper.original?'原创判断题':'原书题')+'</span><span class="spacer"></span>'+
       (rev ? '<span>复盘 '+run.queue.length+' 题 · 已计分 '+marked.length+' 题 · 待补答案 '+(run.numbers.length-marked.length)+'</span>' :
         '<span data-clock></span> '+(q?button('finish','交卷','',true):''))+'</div><div class="rd-pane-seg sk-actions">'+
       button('text','原文')+button('q',rev && review().seen?'返回本题解析':rev?'复盘':'题目')+'</div><div class="rd-split"><section class="rd-text" data-scroll="text"><div class="rd-tools">'+tools+'</div><article class="rd-article"><h3>'+esc(title(paper))+'</h3>'+article()+'</article></section>'+
@@ -292,11 +306,14 @@
     if (!M.finish(run,paper,keyFor(paper.id),next,Date.now(),match)) return
     K.set('paper:plan',next)
     K.set('paper:attempts',index().map(a=>a.id===run.id?{...a,phase:'review'}:a))
-    if (!run.retry && !paper.localDrill && run.numbers.some(n => run.answers[n]?.trim())) V.daily.mark('read',1)
+    if (!run.retry && !paper.localDrill && !paper.original && run.numbers.some(n => run.answers[n]?.trim())) V.daily.mark('read',1)
     save(); draw()
   }
   function action(el) {
     const a=el.dataset.paper
+    if (a==='demo') return start(L.demo.id)
+    if (a==='retry-load') {L.retry();return render(body)}
+    if (a==='expressions') {leave();V.expressions.begin();V.pages.reading.open('expr');return V.go('reading')}
     if (a==='home') return home()
     if (a==='start') return start(el.dataset.id)
     if (a==='resume') return resume(el.dataset.id)
@@ -348,7 +365,7 @@
     active=true
     const token=++epoch
     body=el
-    if (!ready) body.innerHTML='<div class="panel">正在读取私人阅读题库…</div>'
+    if (!ready) body.innerHTML='<div class="panel">正在读取阅读题库…</div>'
     try { await L.load(); ready=true }
     catch (e) { if (token===epoch) {home(); V.toast('读取私人题库失败 · '+e.message)} return }
     if (token!==epoch || !el.isConnected) return
@@ -365,6 +382,8 @@
     el.addEventListener('input',onInput)
     el.addEventListener('change',async e=>{
       if (!active) return
+      if (e.target.matches('[data-original]')) {onlyOriginal=e.target.checked; return home()}
+      if (e.target.matches('[data-paper-test]')) {selectedTest=Number(e.target.value); return home()}
       if (e.target.matches('[data-book]')) {K.set('paper:book',Number(e.target.value));return home()}
       if (e.target.matches('[data-paper-file]')) {
         const file=e.target.files[0]
