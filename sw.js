@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v6-mx20c24z'
+const CACHE = 'ielts-zh-vocab-v7-mx4x6796'
 const ASSETS = [
   './',
   'index.html',
@@ -55,6 +55,14 @@ const ASSETS = [
   'js/speaking-asr.js',
   'js/asr-worker.js',
   'js/speaking.js',
+  'js/speaking-feedback.js',
+  'data/speaking-may26.js',
+  'data/speaking-aut26.js',
+  'js/vendor/gsap.min.js',
+  'icons/study-cat.jpg',
+  'icons/ielts-cats.jpg',
+  'data/materials/solution-sentences.pdf',
+  'data/materials/speaking-may-aug-2026.docx',
   'js/resources.js',
   'js/main.js',
   'manifest.webmanifest',

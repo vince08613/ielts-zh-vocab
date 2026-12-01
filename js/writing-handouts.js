@@ -63,7 +63,7 @@
     }).join('')
     return `${charts}<div class="pc-grid">${cards}</div>
       <h3 class="section-title">用这个结构写一篇</h3><ul class="sh-list ho-prompts">${rows}</ul>
-      <p class="muted ho-src">来源：${esc(h.file)}，经老师 / 机构同意公开。</p>`
+      <p class="muted ho-src">来源：${esc(h.file)}</p>`
   }
 
   function markEssay(h, text, fixes, pi) {
@@ -194,16 +194,17 @@
   /* ---------- page ---------- */
 
   function render(body) {
+    const supplement = '<a class="btn" href="data/materials/solution-sentences.pdf" target="_blank" rel="noopener">10 个关于 Solution 的高分句型 · PDF</a>'
     const h = cur()
     if (!h) {
-      body.innerHTML = V.priv.emptyHtml('题型讲义')
+      body.innerHTML = supplement + V.priv.emptyHtml('题型讲义')
       return
     }
     const s = sub()
     const subs = [{ value: 'structure', label: '结构' }, { value: 'essays', label: `范文 ${h.essays.length}` }, { value: 'notes', label: '笔记' }, { value: 'drill', label: '练习' }]
     const inner = s === 'essays' ? essaysHtml(h) : s === 'notes' ? notesHtml(h) : s === 'drill' ? drillHtml(h) : structureHtml(h)
     body.innerHTML = `<div class="pc ho">
-      <div class="ho-head">${V.seg('h-id', list().map(x => ({ value: x.id, label: x.name })), h.id)}<span class="muted ho-en" lang="en">${esc(h.en)}</span></div>
+      <div class="ho-head">${supplement}</div><div class="ho-head">${V.seg('h-id', list().map(x => ({ value: x.id, label: x.name })), h.id)}<span class="muted ho-en" lang="en">${esc(h.en)}</span></div>
       <div class="pc-subs">${V.seg('p-sub', subs, s)}</div>${inner}</div>`
     const inp = body.querySelector('#p-answer')
     if (inp && run && !run.res)

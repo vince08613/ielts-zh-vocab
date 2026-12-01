@@ -8,8 +8,25 @@
   const V = window.VocabApp
   const { esc, icon } = V
   const K = V.kit
-  const S = window.SPEAKING_DATA || { part1: [], part2: [], frames: [], phrases: [], pronunciation: [], criteria: [], fillers: [] }
+  const base = window.SPEAKING_DATA || { part1: [], part2: [], frames: [], phrases: [], pronunciation: [], criteria: [], fillers: [] }
 
+  const seasons = [base,window.SPEAKING_MAY26,window.SPEAKING_AUT26].filter(Boolean)
+  const S = {...base,part1:seasons.flatMap(s=>s.part1),part2:seasons.flatMap(s=>s.part2)}
+  function selected(part) {
+    const season = K.get('spk:season','all')
+    return S[part].filter(q=>season==='all' || (q.season || 'base')===season)
+  }
+  function seasonHtml() {
+    const season = K.get('spk:season','all')
+    const labels = {all:'全部话题',may26:'2026 年 5–8 月',aut26:'2026 年 9–12 月',base:'基础题库'}
+    return '<div class="sp-season"><label>题季 <select class="text-input" data-sp-season>'+
+      Object.entries(labels).map(([k,v])=>'<option value="'+k+'" '+(k===season?'selected':'')+'>'+v+'</option>').join('')+
+      '</select></label><details><summary>题库来源与原文件</summary><p>5–8 月收录自你的口语题库。'+
+      '<a href="data/materials/speaking-may-aug-2026.docx" download>下载 Word 原件</a></p>'+
+      '<p>9–12 月收录 23 个回忆话题，英文练习与追问由本站编写。'+
+      '<a href="https://ielts.xdf.cn/202609/15384038.html" target="_blank" rel="noopener">新东方话题清单</a> · '+
+      '<a href="https://ezielts.app/ielts-speaking-topics" target="_blank" rel="noopener">本季更多回忆题</a></p></details></div>'
+  }
   const TABS = [
     { value: 'p1', label: 'Part 1', icon: 'message-square-text' },
     { value: 'p2', label: 'Part 2 · 3', icon: 'mic' },
@@ -145,19 +162,20 @@
     if (prev?.url && prev !== firstTakes.get(r.key)) URL.revokeObjectURL(prev.url)
     const n = words(out.transcript)
     const take = {
-      id: K.id(), at: Date.now(), blob: out.blob, url: out.blob?.size ? out.url : '', type: out.type, secs: out.secs, transcript: out.transcript, words: n, issue: out.issue,
+      id: K.id(), at: Date.now(), part: r.key.startsWith('pron:')?'pron':r.key.includes(':p3:')?'p3':r.key.split(':')[0], blob: out.blob, url: out.blob?.size ? out.url : '', type: out.type, secs: out.secs, transcript: out.transcript, words: n, issue: out.issue,
       wpm: n && out.secs >= 8 ? Math.round(n / (out.secs / 60)) : null,
       fillers: fillersOf(out.transcript), transcribed: r.handle.transcribing, timerOnly: !!r.handle.timerOnly,
     }
+    take.feedback = V.speakingFeedback.evaluate(take.transcript,take.part)
     if (!take.url && out.url) URL.revokeObjectURL(out.url)
     if (!firstTakes.has(r.key) && take.url) firstTakes.set(r.key, take)
     takes.set(r.key, take)
     K.set('spk', history().concat({ id: take.id, at: take.at, key: r.key, label: r.label, secs: Math.round(out.secs), ...textStats(take) }).slice(-200))
-    if (take.url && V.speakingAsr.supported() && K.get('spk:autoAsr', false)) refine(take)
+    if (take.url && V.speakingAsr.supported() && K.get('spk:autoAsr', true)) refine(take)
   }
 
   function textStats(take) {
-    return { words: take.words, wpm: take.wpm, fillers: take.fillers.reduce((a, [, c]) => a + c, 0), transcript: take.transcript }
+    return { feedback:take.feedback, words: take.words, wpm: take.wpm, fillers: take.fillers.reduce((a, [, c]) => a + c, 0), transcript: take.transcript }
   }
 
   async function refine(take) {
@@ -175,6 +193,7 @@
       take.words = words(text)
       take.wpm = take.secs >= 8 ? Math.round(take.words * 60 / take.secs) : null
       take.fillers = fillersOf(text)
+      take.feedback = V.speakingFeedback.evaluate(text,take.part)
       take.refined = take.transcribed = true
       take.asrStatus = ''
       K.set('spk', history().map(h => h.id === take.id ? { ...h, ...textStats(take), original: take.original, source: 'whisper-base.en' } : h))
@@ -184,6 +203,28 @@
       take.processing = false
       if (V.isView('speaking')) renderBody()
     }
+  }
+
+  function feedbackHtml(f) {
+    if (!f) return ''
+    return '<div class="sp-feedback"><strong>表达练习分 · '+f.score+' / 4</strong>'+
+      '<p class="muted">依据转写检查展开、连接、细节和常见语法。发音请对照录音，官方 Band 需考官综合评定。</p>'+
+      '<ul>'+f.checks.map(x=>'<li><b>'+esc(x.label)+'</b> · '+esc(x.detail)+'</li>').join('')+'</ul>'+
+      f.corrections.map(c=>'<p><del lang="en">'+esc(c.before)+'</del> → <b lang="en">'+esc(c.after)+'</b><br>'+esc(c.explanation)+'</p>').join('')+'</div>'
+  }
+  function revise(el) {
+    const take = [...takes.values(), ...firstTakes.values()].find(t=>t.id===el.dataset.id)
+    const text = el.closest('details').querySelector('textarea').value.trim()
+    if (!take || take.processing || !text) return V.toast('请输入你实际说出的英文')
+    take.machine ??= take.transcript
+    take.transcript = text
+    take.revised = true
+    take.words = words(text)
+    take.wpm = take.secs>=8 ? Math.round(60*take.words/take.secs) : null
+    take.fillers = fillersOf(text)
+    take.feedback = V.speakingFeedback.evaluate(text,take.part)
+    K.set('spk',history().map(h=>h.id===take.id ? {...h,...textStats(take),machine:take.machine,source:'人工校正'} : h))
+    renderBody()
   }
 
   function judgeLength(secs, part) {
@@ -202,11 +243,14 @@
     return `<div class="sp-take">
       ${take.url ? `<audio controls preload="metadata" src="${take.url}"></audio>` : ''}
       <div class="w-stats"><span class="${lv === 'warn' ? 'warn' : ''}">时长 <b>${K.clock(take.secs)}</b>${msg ? ` · ${esc(msg)}` : ''}</span>
-        ${take.transcript ? `<span>${take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
+        ${take.transcript ? `<span>${take.revised ? '人工校正' : take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
       ${take.transcript ? `<p class="sp-transcript" lang="en">${esc(take.transcript)}</p>` : ''}
+      ${part!=='pron' ? feedbackHtml(take.feedback) || '<p class="muted">至少需要五个可识别的英文词才能分析本次表达。</p>' : ''}
+      ${take.revised ? '<details><summary>校正前的转写</summary><p lang="en">'+esc(take.machine || '空白')+'</p></details>' : ''}
+      ${part!=='pron' ? '<details class="sp-edit"><summary>校正转写并重新评分</summary><label>我实际说的英文<textarea class="text-area" lang="en">'+esc(take.transcript || '')+'</textarea></label><button type="button" class="btn" data-act="sp-revise" data-id="'+take.id+'" '+(take.processing?'disabled':'')+'>保存并评分</button></details>' : ''}
       ${take.original && take.original !== take.transcript ? `<details><summary>查看实时转写原稿</summary><p lang="en">${esc(take.original)}</p></details>` : ''}
       ${!take.refined && (take.issue || !take.transcript) ? `<p class="muted">${take.timerOnly ? '本次只计时。请检查网站的麦克风权限再录音。' : take.issue ? issueText(take.issue) : '实时转写没有返回文字。'}</p>` : ''}
-      ${take.url && !take.refined && V.speakingAsr.supported() ? `<div class="sp-asr"><button type="button" class="btn" data-act="sp-refine" data-id="${take.id}" ${take.processing ? 'disabled' : ''}>${icon('audio-lines')}<span>${take.processing ? '精听转写中' : '用原录音精听转写'}</span></button>
+      ${take.url && !take.refined && !take.revised && V.speakingAsr.supported() ? `<div class="sp-asr"><button type="button" class="btn" data-act="sp-refine" data-id="${take.id}" ${take.processing ? 'disabled' : ''}>${icon('audio-lines')}<span>${take.processing ? '精听转写中' : '用原录音精听转写'}</span></button>
         <small class="muted" role="status" data-asr-status="${take.id}">${esc(take.asrStatus || '首次约 90 MB，在本机识别英文。')}</small></div>` : ''}
       ${fill ? `<div class="sp-fillers"><span class="label">口头禅</span><span class="chips">${fill}</span></div>` : ''}</div>`
   }
@@ -241,7 +285,7 @@
   const countFor = prefix => history().filter(h => h.key.startsWith(prefix)).length
 
   function p1List() {
-    return `${optionsHtml()}<ul class="sp-topics">${S.part1.map(t => `<li><button type="button" class="sp-topic" data-act="sp-p1" data-id="${t.id}">
+    return `${seasonHtml()}${optionsHtml()}<ul class="sp-topics">${selected('part1').map(t => `<li><button type="button" class="sp-topic" data-act="sp-p1" data-id="${t.id}">
       <b lang="en">${esc(t.topic)}</b><span class="muted">${esc(t.zh)} · ${t.q.length} 题${countFor(`p1:${t.id}:`) ? ` · 答过 ${countFor(`p1:${t.id}:`)} 次` : ''}</span></button></li>`).join('')}</ul>
       ${recentHtml('p1:')}`
   }
@@ -279,7 +323,7 @@
   /* ---------- Part 2 and 3 ---------- */
 
   function p2List() {
-    return `${optionsHtml()}<ul class="sp-topics">${S.part2.map(c => `<li><button type="button" class="sp-topic" data-act="sp-p2" data-id="${c.id}">
+    return `${seasonHtml()}${optionsHtml()}<ul class="sp-topics">${selected('part2').map(c => `<li><button type="button" class="sp-topic" data-act="sp-p2" data-id="${c.id}">
       <b lang="en">${esc(c.topic)}</b><span class="muted">${esc(c.zh)}${countFor(`p2:${c.id}:`) ? ` · 答过 ${countFor(`p2:${c.id}:`)} 次` : ''}</span></button></li>`).join('')}</ul>
       ${recentHtml('p2:')}`
   }
@@ -292,7 +336,7 @@
     if (!K.canRecord())
       return `<p class="sk-note">${icon('info')}<span>这个浏览器不能录音，作答时只计时。</span></p>`
     return `<div class="sp-opts"><label class="sh-check"><input type="checkbox" data-act="sp-transcribe"${K.canTranscribe() && K.get('spk:transcribe', true) ? ' checked' : ''}${K.canTranscribe() ? '' : ' disabled'}><span>录音时实时转写${K.canTranscribe() ? '' : '（当前浏览器不支持）'}</span></label>
-      ${V.speakingAsr.supported() ? `<label class="sh-check"><input type="checkbox" data-act="sp-auto-asr"${K.get('spk:autoAsr', false) ? ' checked' : ''}><span>录完自动精听转写（英文模型首次约 90 MB）</span></label>` : ''}</div>`
+      ${V.speakingAsr.supported() ? `<label class="sh-check"><input type="checkbox" data-act="sp-auto-asr"${K.get('spk:autoAsr', true) ? ' checked' : ''}><span>录完自动精听转写（英文模型首次约 90 MB）</span></label>` : ''}</div>`
   }
 
   function p2Run() {
@@ -383,7 +427,7 @@
     if (!list.length)
       return ''
     return `<h3 class="section-title">最近的回答</h3><ul class="sh-list">${list.map(h => `<li class="sh-hist"><span class="muted">${K.date(h.at)}</span><span>${esc(h.label)}</span><b>${K.clock(h.secs)}</b>
-      ${h.words ? `<span class="muted">${h.words} 词${h.wpm ? ` · ${h.wpm} 词/分钟` : ''}</span>` : ''}${h.transcript ? `<span class="sp-hist-text" lang="en">${esc(h.transcript.slice(0, 120))}${h.transcript.length > 120 ? '…' : ''}</span>` : ''}</li>`).join('')}</ul>`
+      ${h.words ? `<span class="muted">${h.words} 词${h.wpm ? ` · ${h.wpm} 词/分钟` : ''}</span>` : ''}${h.transcript ? `<span class="sp-hist-text" lang="en">${esc(h.transcript.slice(0, 120))}${h.transcript.length > 120 ? '…' : ''}</span>` : ''}${h.feedback ? '<details><summary>表达练习分 '+h.feedback.score+' / 4</summary>'+feedbackHtml(h.feedback)+'</details>':''}</li>`).join('')}</ul>`
   }
 
   /* ---------- page ---------- */
@@ -516,6 +560,7 @@
         return window.scrollTo(0, 0)
       case 'sp-rec':
         return startRec(el.dataset.key, Number(el.dataset.limit), el.dataset.label, el.dataset.auto === '1')
+      case 'sp-revise': return revise(el)
       case 'sp-refine':
         return refine([...takes.values(), ...firstTakes.values()].find(t => t.id === el.dataset.id))
       case 'sp-credit': {
@@ -557,6 +602,7 @@
             K.set(`spk:notes:${flow.id}`, e.target.value)
         },
         onChange(e) {
+          if (e.target.matches('[data-sp-season]')) {K.set('spk:season',e.target.value);return renderBody()}
           if (e.target.dataset.spGoal) K.set('spk:goal:'+e.target.dataset.spGoal, e.target.value)
           if (e.target.dataset.act === 'sp-transcribe')
             K.set('spk:transcribe', e.target.checked)

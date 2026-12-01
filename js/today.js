@@ -167,7 +167,7 @@
       <div class="td-progress"><div class="sbar" role="img" aria-label="完成 ${doneN} / ${list.length}"><span class="b-mastered" style="width:${(doneN / Math.max(1, list.length)) * 100}%"></span></div>
         <span class="muted">完成 ${doneN} / ${list.length}${left ? ` · 还剩约 ${fmtMin(left)}` : ''}${V.sprint.todayMinutes() ? ` · 今天专注 ${V.sprint.todayMinutes()} 分钟` : ''}</span></div>
       ${next ? `<section class="panel td-next"><span class="label">下一步</span>
-          <div class="td-next-main"><span class="td-next-ic">${icon(next.icon)}</span><div><b>${esc(next.name)}</b><span class="muted">${esc(next.detail)} · 约 ${fmtMin(next.mins)}</span></div></div>
+          <div class="td-next-main"><img class="study-cat" src="icons/study-cat.jpg" alt=""><div><b>${esc(next.name)}</b><span class="muted">${esc(next.detail)} · 约 ${fmtMin(next.mins)}</span></div></div>
           <div class="td-next-actions"><div class="td-sprint"${energy() === 'low' ? ' hidden' : ''}><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
             <button type="button" class="btn primary lg" data-act="td-next">${icon('play')}<span>${sprint ? '继续' : '开始'}</span></button></div></section>`
         : `<section class="panel td-next td-done">${icon('circle-check')}<div><b>今天的计划完成了</b><span class="muted">可以休息了。还想练的话，下面每一项都能再练一组。</span></div></section>`}
@@ -178,6 +178,16 @@
       <details class="td-edit"${editing ? ' open' : ''}><summary>${icon('settings')}<span>调整每天的计划</span></summary>
         <div class="td-opts">${opts}</div><p class="muted">“一般”优先安排到期的阅读复习，每天轮换所选科目，最多四项。“很累”只练一个表达。</p></details>
     </div>`
+    const card = root.querySelector('.td-next')
+    if (card && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!editing) window.gsap?.fromTo(card,{y:4},{y:0,duration:0.2,clearProps:'transform'})
+      card.onpointermove = event => {
+        if (event.pointerType!=='mouse') return
+        const box = card.getBoundingClientRect()
+        card.style.setProperty('--pointer-x',event.clientX-box.left+'px')
+        card.style.setProperty('--pointer-y',event.clientY-box.top+'px')
+      }
+    }
   }
 
   function onClick(e) {

@@ -60,7 +60,12 @@
     })
     const sameText = base?.paras.length === paras.length &&
       base.paras.every((x,i) => x.label === paras[i].label && x.text === paras[i].text)
-    papers.set(p.id,{...(sameText ? base : {}),...p,paras})
+    const questions = p.questions.map(q => {
+      const supplied = sameText && base.questions.find(x => x.n === q.n && x.prompt === q.prompt &&
+        x.limit === q.limit && JSON.stringify(x.options) === JSON.stringify(q.options))
+      return !q.keys.length && supplied?.keys.length ? {...q,keys:supplied.keys,keySource:supplied.keySource} : q
+    })
+    papers.set(p.id,{...(sameText ? base : {}),...p,questions,paras})
   }
   async function importPack(pack) {
     validate(pack)

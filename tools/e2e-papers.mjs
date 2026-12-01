@@ -19,6 +19,9 @@ try {
     await page.locator('[data-act="td-papers"]').click()
     if(process.env.PACK) await page.locator('[data-paper-file]').setInputFiles(process.env.PACK)
     const id='c19-t1-p1'
+    await page.locator('[data-paper="keys"][data-id="'+id+'"]').waitFor()
+    const answerBank=await page.evaluate(()=>VocabApp.paperLibrary.papers.get('c19-t1-p1').questions.map(q=>q.keys[0]))
+    assert.equal(answerBank.length,13)
     // Deliberately use a tiny test-only key in this isolated browser profile.
     await page.locator('[data-paper="keys"][data-id="'+id+'"]').click()
     await page.locator('textarea[data-key]').fill('1 FALSE\n2 FALSE')
@@ -52,6 +55,11 @@ try {
     await page.locator('.paper-nav [data-n="2"]').click()
     await ans.selectOption('FALSE')
     await page.locator('[data-unsure]').check()
+    for (let n=3;n<=13;n++) {
+      await page.locator('.paper-nav [data-n="'+n+'"]').click()
+      if (await ans.evaluate(el=>el.tagName)==='SELECT') await ans.selectOption(answerBank[n-1])
+      else await ans.fill(answerBank[n-1])
+    }
     await btn('finish').click()
     assert.equal(await page.locator('.paper-explanation').count(),0)
     if(width<500) await btn('text').click()
@@ -108,7 +116,7 @@ try {
       const a=K.get('paper:attempts',[])[0], r=K.get('paper:try:'+a.id)
       return [r.first[1].answer,r.review[1].second.answer,r.review[2].second || null,r.first[3].ok,K.get('paper:clips',[]).length]
     })
-    assert.deepEqual(snap,['TRUE','FALSE',null,null,1])
+    assert.deepEqual(snap,['TRUE','FALSE',null,true,1])
     await btn('home').click()
     await page.locator('[data-book]').selectOption('4')
     await page.locator('[data-paper="start"][data-id="c4-t1-p2"]').click()
@@ -131,8 +139,68 @@ try {
     await ans.selectOption(label)
     await btn('finish').click()
     assert.equal(await page.evaluate(()=>VocabApp.kit.get('paper:try:'+VocabApp.kit.get('paper:open')).first[1].ok),true)
+    await btn('home').click()
+    await page.locator('[data-paper="start"][data-id="exam-c4-t1"]').click()
+    if(width<500) await btn('q').click()
+    assert.equal(await page.locator('.paper-nav button').count(),40)
+    assert.equal(await page.locator('.exam-report,.exam-key,.paper-explanation').count(),0)
+    const examKeys = await page.evaluate(()=>[1,2,3].flatMap(part=>
+      VocabApp.paperLibrary.papers.get('c4-t1-p'+part).questions.map(q=>q.keys[0])))
+    for (let n=1;n<=40;n++) {
+      await page.locator('.paper-nav [data-n="'+n+'"]').click()
+      const value = n===15 ? 'wrong' : examKeys[n-1]
+      if (await ans.evaluate(el=>el.tagName)==='SELECT') await ans.selectOption(value)
+      else await ans.fill(value)
+      if (n===40) await page.locator('[data-unsure]').check()
+      if (n===25) {
+        await page.reload({waitUntil:'domcontentloaded'})
+        await ans.waitFor()
+        assert.equal(await ans.inputValue(),value)
+        assert.equal(await page.locator('.rd-article h3').innerText(),'What Do Whales Feel?')
+      }
+    }
+    await btn('finish').click()
+    assert.match(await page.locator('.exam-report').innerText(),/39 \/ 40/)
+    assert.equal(await page.locator('.paper-nav button').count(),2)
+    assert.equal(await page.locator('.exam-key,.paper-explanation').count(),0)
+    assert.equal(await page.locator('.rd-article h3').innerText(),'What Do Whales Feel?')
+    await btn('report').click()
+    assert.equal(await page.locator('.exam-key li').count(),40)
+    await page.locator('[data-paper="report-jump"][data-n="40"]').click()
+    assert.equal(await page.locator('.rd-article h3').innerText(),'Visual Symbols and the Blind')
+    assert.ok(await page.locator('[data-anchor]').isVisible())
+    assert.equal(await btn('second').count(),0)
+    const examState=await page.evaluate(()=>{
+      const k=VocabApp.kit,p=k.get('paper:plan'),a=k.get('paper:try:'+k.get('paper:open'))
+      return [p['c4-t1-p2:15'].n,p['c4-t1-p3:40'].n,a.first[15].answer,a.first[40].unsure]
+    })
+    assert.deepEqual(examState,[15,40,'wrong',true])
+    if(width<500) await btn('q').click()
+    await btn('boost').click()
+    if(width<500) await btn('q').click()
+    assert.equal(await ans.inputValue(),'')
+    assert.equal(await page.locator('.paper-nav button').count(),2)
+    assert.equal(await page.locator('.exam-key,.paper-explanation,mark.hl').count(),0)
+    await ans.fill('taste buds')
+    await page.locator('.paper-nav [data-n="40"]').click()
+    await ans.selectOption('B')
+    await btn('finish').click()
+    assert.match(await page.locator('.exam-report').innerText(),/2 \/ 2/)
+    assert.equal(await page.evaluate(()=>VocabApp.kit.get('paper:plan')['c4-t1-p2:15'].step),0)
+    await btn('home').click()
+    await page.locator('[data-paper="start"][data-id="exam-c4-t2"]').click()
+    if(width<500) await btn('q').click()
+    const expire=await page.evaluate(()=>{
+      const k=VocabApp.kit
+      return k.get('paper:try:'+k.get('paper:open')).deadline
+    })
+    await page.clock.setFixedTime(new Date(expire+1000))
+    await page.reload({waitUntil:'domcontentloaded'})
+    await page.locator('.exam-report').waitFor()
+    assert.equal(await btn('finish').count(),0)
+    assert.ok(await page.locator('.exam-report').isVisible())
     assert.deepEqual(errors,[])
     await ctx.close()
-    console.log('PASS '+engine.name()+' '+width+'px: intake, refresh, blind review, evidence, reveal, clips, next-day retry')
+    console.log('PASS '+engine.name()+' '+width+'px: full exam, scoring, refresh, expiry, blind review, evidence, reveal, clips, immediate and next-day retry')
   }
 }finally{await browser.close()}

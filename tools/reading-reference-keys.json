@@ -1,0 +1,182 @@
+{
+  "c4-t1-p1": {
+    "1": [
+      "FALSE"
+    ],
+    "2": [
+      "FALSE"
+    ],
+    "3": [
+      "TRUE"
+    ],
+    "4": [
+      "FALSE"
+    ],
+    "5": [
+      "FALSE"
+    ],
+    "6": [
+      "NOT GIVEN"
+    ],
+    "7": [
+      "FALSE"
+    ],
+    "8": [
+      "NOT GIVEN"
+    ],
+    "9": [
+      "M"
+    ],
+    "10": [
+      "E"
+    ],
+    "11": [
+      "G"
+    ],
+    "12": [
+      "P"
+    ],
+    "13": [
+      "J"
+    ],
+    "14": [
+      "B"
+    ]
+  },
+  "c4-t1-p2": {
+    "15": [
+      "taste buds"
+    ],
+    "16": [
+      "baleen whales",
+      "baleen"
+    ],
+    "17": [
+      "forward and downward",
+      "forward downward",
+      "downward and forward",
+      "downward forward"
+    ],
+    "18": [
+      "freshwater dolphins"
+    ],
+    "19": [
+      "water"
+    ],
+    "20": [
+      "lower frequencies",
+      "the lower frequencies"
+    ],
+    "21": [
+      "bowhead and humpback",
+      "bowhead humpback",
+      "humpback and bowhead",
+      "humpback bowhead"
+    ],
+    "22": [
+      "touch",
+      "sense of touch"
+    ],
+    "23": [
+      "freshwater dolphins"
+    ],
+    "24": [
+      "airborne flying fish",
+      "flying fish"
+    ],
+    "25": [
+      "clear open waters"
+    ],
+    "26": [
+      "acoustic sense",
+      "hearing",
+      "sense of hearing",
+      "the acoustic sense"
+    ]
+  },
+  "c4-t1-p3": {
+    "27": [
+      "C"
+    ],
+    "28": [
+      "C"
+    ],
+    "29": [
+      "A"
+    ],
+    "30": [
+      "E"
+    ],
+    "31": [
+      "C"
+    ],
+    "32": [
+      "A"
+    ],
+    "33": [
+      "pairs"
+    ],
+    "34": [
+      "shapes"
+    ],
+    "35": [
+      "sighted"
+    ],
+    "36": [
+      "sighted"
+    ],
+    "37": [
+      "deep"
+    ],
+    "38": [
+      "blind"
+    ],
+    "39": [
+      "similar"
+    ],
+    "40": [
+      "B"
+    ]
+  },
+  "c19-t1-p1": {
+    "1": [
+      "FALSE"
+    ],
+    "2": [
+      "FALSE"
+    ],
+    "3": [
+      "NOT GIVEN"
+    ],
+    "4": [
+      "FALSE"
+    ],
+    "5": [
+      "NOT GIVEN"
+    ],
+    "6": [
+      "TRUE"
+    ],
+    "7": [
+      "TRUE"
+    ],
+    "8": [
+      "paint"
+    ],
+    "9": [
+      "topspin"
+    ],
+    "10": [
+      "training"
+    ],
+    "11": [
+      "intestines"
+    ],
+    "12": [
+      "weights"
+    ],
+    "13": [
+      "grips"
+    ]
+  }
+}

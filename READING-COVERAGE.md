@@ -2,7 +2,7 @@
 
 剑桥雅思 4–19，共 64 套、192 篇。64 份 Word 均已按册、套、篇导入。对应的 64 份 PDF 共 538 页，其中 3 个末页为空白。当前资料未检出原书题页或答案表。
 
-4 篇已补入出版社官方试阅题页，共 53 道，均可做题并查看原文依据，须补正式答案表才能计分。其余 188 篇待补题页和答案表。另有 952 道中文线索定位题和 952 道英文原句填空，均可直接计分。
+4 篇已补入出版社官方试阅题页，共 53 道，均可做题并查看原文依据，可按本站推导的参考答案计分，个人录入的答案表优先。其余 188 篇待补题页和答案表。另有 952 道中文线索定位题和 952 道英文原句填空，均可直接计分。
 
 以下按篇列出参考答案、题页、篇名及已发现的原文问题。
 
@@ -10,7 +10,7 @@
 
 | 套 / 篇 | 原文 | 原书题及待办 | 定位题 |
 |---|---|---|---:|
-| T1 P1 | How tennis rackets have changed | 已收 Q1–13，待补这些题的答案表 | 5 |
+| T1 P1 | How tennis rackets have changed | 已收 Q1–13，已有本站参考答案 | 5 |
 | T1 P2 | The pirates of the ancient Mediterranean | 待补原书题页和答案表 | 5 |
 | T1 P3 | The persistence and peril of misinformation | 待补原书题页和答案表 | 5 |
 | T2 P1 | The Industrial Revolution in Britain | 待补原书题页和答案表 | 5 |
@@ -265,9 +265,9 @@
 
 | 套 / 篇 | 原文 | 原书题及待办 | 定位题 |
 |---|---|---|---:|
-| T1 P1 | 原件无独立篇名 | 已收 Q1–14，待补这些题的答案表。原件未列篇名，列表显示原文开头 | 5 |
-| T1 P2 | What Do Whales Feel? | 已收 Q15–26，待补这些题的答案表。待校对：D 段 compare-son 疑为转录错误 | 5 |
-| T1 P3 | Visual Symbols and the Blind | 已收 Q27–40，待补这些题的答案表 | 5 |
+| T1 P1 | 原件无独立篇名 | 已收 Q1–14，已有本站参考答案。原件未列篇名，列表显示原文开头 | 5 |
+| T1 P2 | What Do Whales Feel? | 已收 Q15–26，已有本站参考答案。待校对：D 段 compare-son 疑为转录错误 | 5 |
+| T1 P3 | Visual Symbols and the Blind | 已收 Q27–40，已有本站参考答案 | 5 |
 | T2 P1 | Lost for Words | 待补原书题页和答案表 | 5 |
 | T2 P2 | ALTERNATIVE MEDICINE IN AUSTRALIA | 待补原书题页和答案表 | 5 |
 | T2 P3 | PLAY IS SERIOUS BUSINESS | 待补原书题页和答案表 | 5 |

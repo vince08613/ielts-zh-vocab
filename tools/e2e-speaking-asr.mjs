@@ -15,6 +15,8 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.addInitScript(() => localStorage.setItem('ielts-zh-vocab:settings',JSON.stringify({focus:false,autoSpeak:false})))
   await page.goto(base + '#speaking', { waitUntil: 'domcontentloaded' })
+  const auto = page.locator('#view-speaking [data-act="sp-auto-asr"]')
+  if (await auto.count()) await auto.uncheck()
   await page.locator('#view-speaking [data-act="sp-p1"]').first().click()
   const act = name => page.locator('#view-speaking [data-act="' + name + '"]:visible').first()
   if (!await page.evaluate(() => !!(window.AudioContext || window.webkitAudioContext) && VocabApp.kit.canRecord())) {
@@ -70,10 +72,17 @@ try {
     assert.equal(take.original, 'late final words')
     for (const word of expected) assert.ok(take.transcript.toLowerCase().includes(word), take.transcript)
     assert.equal(take.words, take.transcript.split(/\s+/).length)
+    assert.ok(take.feedback?.score>=2)
+    await page.locator('.sp-edit summary').first().click()
+    await page.locator('.sp-edit textarea').first().fill("She don't go to the library because it is closed on Saturday.")
+    await act('sp-revise').click()
+    const revised=(await history())[0]
+    assert.equal(revised.machine,take.transcript)
+    assert.equal(revised.feedback.corrections[0].after,"She doesn't")
     console.log('Real transcription:', take.transcript)
     await page.reload({waitUntil:'domcontentloaded'})
     await page.waitForFunction(() => window.VocabApp?.kit?.get('spk',[]).length === 1)
-    assert.equal((await history())[0].transcript, take.transcript)
+    assert.equal((await history())[0].transcript, revised.transcript)
     await page.locator('#view-speaking [data-act="sp-auto-asr"]').check()
     await act('sp-p1').click()
     await page.evaluate(() => {

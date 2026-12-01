@@ -13,7 +13,13 @@ args = parser.parse_args()
 pack = json.loads(args.input.read_text(encoding="utf-8"))
 if pack.get("format") != "cambridge-reading-v1":
     raise ValueError("请选择 cambridge-reading-v1 题包")
+references = json.loads((Path(__file__).parent / "reading-reference-keys.json").read_text(encoding="utf-8"))
 for paper in pack["papers"]:
+    for question in paper["questions"]:
+        keys = references.get(paper["id"], {}).get(str(question["n"]))
+        if keys and not question["keys"]:
+            question["keys"] = keys
+            question["keySource"] = "本站参考答案"
     paper.pop("source", None)
     gaps = []
     for item in paper.get("locate", []):
