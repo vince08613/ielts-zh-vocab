@@ -22,6 +22,7 @@
     '<button type="button" class="btn' + (primary ? ' primary' : '') + '" data-paper="' + act + '" ' + attr + '>' + esc(label) + '</button>'
   const ref = p => p.exam ? '剑'+p.book+' · Test '+p.test+' · 整套模考' : p.original ? '原创判断题' : '剑' + p.book + ' · Test ' + p.test + ' · Passage ' + p.part
   const title = p => p.title || ref(p)
+  const keyLabel = f => f.keySource === '本站参考答案' ? '本站推导 · 待答案表核对' : f.keySource || '参考答案'
   function listingTitle(p) {
     if (p.title) return p.title
     const first=p.paras.find(x=>x.text)?.text || ''
@@ -113,25 +114,31 @@
       const exam = getPaper(id)
       if (!exam) return ''
       const extra = exam.questions.length-exam.originalCount
-      return '<article class="exam-card"><b>剑 '+exam.book+' · Test '+exam.test+'</b><small>'+
+      const first = lib.find(p => p.book === exam.book && p.test === exam.test && p.part === 1)
+      return '<article class="exam-card"><div class="exam-book">剑桥 '+exam.book+'<span>'+exam.questions.length+' 题</span></div>'+
+        '<h4 lang="en">Test '+exam.test+'</h4><p class="exam-topic" lang="en">'+esc(first?.title || 'Passage 1–3')+'</p><small>'+
         [exam.originalCount && exam.originalCount+' 道原题', extra && extra+' 道配套题'].filter(Boolean).join(' ＋ ')+
         '</small>'+button('start','开始整套模考','data-id="'+exam.id+'"',true)+'</article>'
     }).join('')
     const latest = [...record].reverse().find(a => a.phase === 'run' && getPaper(a.paper))
     const clips = K.get('paper:clips',[])
-    body.innerHTML = '<div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">'+
-      (lib.length ? lib.length+' 篇原文 · '+lib.reduce((a,p)=>a+p.questions.length,0)+' 道原书题 · '+lib.reduce((a,p)=>a+(p.locate?.length || 0),0)+' 道段落定位 · '+lib.reduce((a,p)=>a+(p.gaps?.length || 0),0)+' 道配套定位填空' :
-        '可以先练一组判断题，也可以导入自己的题包。')+'</span></div>'+file+'</div>'+
+    const full = lib.find(p => p.part === 1 && p.questions.length && [2,3].every(part =>
+      lib.some(other => other.book === p.book && other.test === p.test && other.part === part && other.questions.length)))
+    const fullLink = full && !examIds.has('exam-c'+full.book+'-t'+full.test)
+      ? button('choose-exam','选剑'+full.book+' Test '+full.test+' · 三篇原题','data-book-number="'+full.book+'" data-test-number="'+full.test+'"') : ''
+    body.innerHTML = '<div class="paper-library"><header class="paper-mast"><div><h3>阅读真题训练</h3><p>'+
+      (lib.length ? lib.length+' 篇原文 · '+lib.reduce((a,p)=>a+p.questions.length,0)+' 道原书题' :
+        '可以先练一组判断题，也可以导入自己的题包。')+'</p></div>'+file+'</header>'+
       (L.warning ? '<div class="panel" role="status">'+esc(L.warning)+button('retry-load','重新加载')+'</div>' : '')+
       '<div class="sk-actions">'+button('demo','判断题辨析 · 6 题')+(due().length ? button('due','今日重练 · '+due().length+' 题') : '')+
       (latest ? button('resume','继续上次 · '+ref(getPaper(latest.paper)), 'data-id="'+esc(latest.id)+'"',true) : '')+
       (books.length ? '<label>册数 <select class="text-input" data-book '+(onlyOriginal?'disabled':'')+'>'+books.map(b=>'<option '+(b===book?'selected':'')+' value="'+b+'">剑桥 '+b+'</option>').join('')+'</select></label>'+
         '<label>套数 <select class="text-input" data-paper-test>'+[0,...new Set(lib.map(p=>p.test).sort((a,b)=>a-b))].map(n=>'<option value="'+n+'" '+(selectedTest===n?'selected':'')+'>'+(n?'Test '+n:'全部')+'</option>').join('')+'</select></label>'+
         '<label class="sh-check"><input type="checkbox" data-original '+(onlyOriginal?'checked':'')+'>只看有原书题的篇目（跨册）</label>' : '')+'</div>'+
-      (exams ? '<section class="panel"><h3>整套模考</h3><p class="muted">三篇共用 60 分钟。到时自动交卷，中途退出后计时继续。</p><div class="exam-cards">'+exams+'</div></section>' : '')+
+      (exams ? '<section class="exam-shelf"><div class="exam-shelf-head"><div><h3>整套模考</h3><p class="muted">三篇共用 60 分钟，到时自动交卷。缺原书题页的篇目练定位和填空。</p></div>'+fullLink+'</div><div class="exam-cards">'+exams+'</div></section>' : '')+
       (history.length ? '<details class="panel"><summary>练习记录 · '+history.length+'</summary><ul class="sh-list">'+history.join('')+'</ul></details>' : '')+
-      (chosen.length ? '<ul class="sh-list paper-list">'+rows+'</ul>' : lib.length ? '<p class="muted">此筛选下没有篇目，可以切换套数。</p>' : '')+
-      (clips.length ? '<details class="panel"><summary>表达收藏 · '+clips.length+'</summary>'+button('expressions','用收藏练回忆')+clips.map(c=>'<p><b>'+esc(c.from)+'</b> → '+esc(c.to)+'<br>'+esc(c.sentence)+'<br><small>'+esc(c.source)+'</small></p>').join('')+'</details>' : '')
+      (chosen.length ? '<h3 class="paper-passages-title">按篇训练</h3><ul class="sh-list paper-list">'+rows+'</ul>' : lib.length ? '<p class="muted">此筛选下没有篇目，可以切换套数。</p>' : '')+
+      (clips.length ? '<details class="panel"><summary>表达收藏 · '+clips.length+'</summary>'+button('expressions','用收藏练回忆')+clips.map(c=>'<p><b>'+esc(c.from)+'</b> → '+esc(c.to)+'<br>'+esc(c.sentence)+'<br><small>'+esc(c.source)+'</small></p>').join('')+'</details>' : '')+'</div>'
   }
   function start(id, numbers, retry = false, parent = null) {
     const p = getPaper(id,parent?.references)
@@ -180,7 +187,7 @@
   function evidenceHtml(q,r) {
     const f = run.first[q.n]
     const w = q.why
-    return '<div class="panel paper-explanation"><b>'+ (f.keys.length ? esc(f.keySource || '参考答案')+' · '+esc(f.keys.join(' / ')) : '未提供答案表 · 暂不计分')+'</b>'+
+    return '<div class="panel paper-explanation"><b>'+ (f.keys.length ? esc(keyLabel(f))+' · '+esc(f.keys.join(' / ')) : '未提供答案表 · 暂不计分')+'</b>'+
       (f.explanationNeedsReview ? '<p>解析待核对。你的答案表与题包答案有出入，本题按你的答案表计分。</p>' : '')+
       (w ? '<p><b>'+esc(w.keyword)+'</b> → <span lang="en">'+esc(w.phrase)+'</span></p><p>'+esc(w.detail)+'</p>'+button('jump','定位到 '+w.label+' 段') :
         '<p>解析待核对。可保存你选中的证据和错因。</p>')+
@@ -259,7 +266,7 @@
         ? '<p class="muted">展开全卷答案会结束独立二答。想自己改错，可以先在下方找证据、再答一次。</p>' : '')+
       (run.keyList ? '<ol class="exam-key">'+run.numbers.map(n=>{
         const q=paper.questions.find(q=>q.n===n), f=run.first[n]
-        return '<li><b>Q'+n+' · '+(f.ok===null?'未计分':f.ok?'正确':'错误')+'</b><p>你的作答：'+esc(f.answer || '未答')+'<br>'+esc(f.keySource || '参考答案')+'：'+esc(f.keys.join(' / ') || '待补')+'</p>'+
+        return '<li><b>Q'+n+' · '+(f.ok===null?'未计分':f.ok?'正确':'错误')+'</b><p>你的作答：'+esc(f.answer || '未答')+'<br>'+esc(keyLabel(f))+'：'+esc(f.keys.join(' / ') || '待补')+'</p>'+
           (f.explanationNeedsReview?'<p>解析待核对。你的答案表与题包答案有出入，本题按你的答案表计分。</p>':'')+
           (q.why?'<p>'+esc(q.why.keyword)+' → '+esc(q.why.phrase)+'<br>'+esc(q.why.detail)+'</p>'+button('report-jump','回原文核对','data-n="'+n+'"'):'<p>解析待核对</p>')+'</li>'
       }).join('')+'</ol>' : '')+'</section>'
@@ -388,6 +395,14 @@
     if (a==='retry-load') {L.retry();return render(body)}
     if (a==='expressions') {leave();V.expressions.begin();V.pages.reading.open('expr');return V.go('reading')}
     if (a==='home') return home()
+    if (a==='choose-exam') {
+      onlyOriginal = false
+      selectedTest = Number(el.dataset.testNumber)
+      K.set('paper:book',Number(el.dataset.bookNumber))
+      home()
+      body.querySelector('.exam-card button')?.focus()
+      return
+    }
     if (a==='start') return start(el.dataset.id)
     if (a==='resume') return resume(el.dataset.id)
     if (a==='due') return beginDue()

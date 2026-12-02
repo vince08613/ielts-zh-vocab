@@ -2,7 +2,7 @@
   "name": "雅思焚绝 · 听说读写",
   "short_name": "雅思焚绝",
   "lang": "zh-CN",
-  "start_url": "./#train",
+  "start_url": "./#today",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f5f6f8",

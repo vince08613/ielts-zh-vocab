@@ -21,6 +21,13 @@
   }
 
   let root = null
+  let entered = false
+  const subjects = [
+    { page: 'listening', sub: 'info', title: '听力', name: 'Listening', action: '信息听写', icon: 'headphones' },
+    { page: 'speaking', sub: 'p1', title: '口语', name: 'Speaking', action: '录音与纠错', icon: 'mic' },
+    { page: 'reading', sub: 'papers', title: '阅读', name: 'Reading', action: '真题整套模考', icon: 'book-open-text' },
+    { page: 'writing', sub: 'sent', title: '写作', name: 'Writing', action: '100 句翻译', icon: 'pen-line' },
+  ]
 
   const plan = () => K.get('today:plan', DEFAULT_PLAN)
   const energy = () => K.get('today:energy', 'mid')
@@ -161,26 +168,38 @@
         <button type="button" class="btn${isNext ? ' primary' : x.done ? ' ghost' : ''}" data-act="td-run" data-i="${i}">${icon(x.done ? 'rotate-ccw' : 'play')}<span>${x.done ? '再练' : '开始'}</span></button></li>`
     }).join('')
     const opts = V.daily.TASKS.map(t => `<label class="sh-check"><input type="checkbox" data-act="td-plan" value="${t.key}"${plan().includes(t.key) ? ' checked' : ''}><span>${esc(t.name)}（${t.target} ${t.unit}）</span></label>`).join('')
-    root.innerHTML = `<div class="today">
-      <div class="td-head"><div><h2>今天</h2><span class="muted">${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${WEEKDAY[d.getDay()]}</span></div><span class="spacer"></span>
+    const due = V.papers.due().length
+    const subjectLinks = subjects.map(s => `<button type="button" class="desk-subject subject-${s.page}" data-act="${s.page === 'reading' ? 'td-papers' : 'td-subject'}" data-subject="${s.page}">
+        <span class="subject-icon">${icon(s.icon)}</span><span class="subject-name"><small lang="en">${s.name}</small><b>${s.title}</b></span>
+        <span class="subject-action">${s.action}${icon('arrow-right')}</span></button>`).join('')
+    const minutes = V.sprint.todayMinutes()
+    root.innerHTML = `<div class="today study-desk">
+      <div class="td-head"><div><span class="desk-date">${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${WEEKDAY[d.getDay()]}</span><h1>今日学习</h1></div><span class="spacer"></span>
         <div class="td-energy"><span class="label">今天状态</span>${V.seg('td-energy', ENERGY, energy())}</div></div>
-      <div class="td-progress"><div class="sbar" role="img" aria-label="完成 ${doneN} / ${list.length}"><span class="b-mastered" style="width:${(doneN / Math.max(1, list.length)) * 100}%"></span></div>
-        <span class="muted">完成 ${doneN} / ${list.length}${left ? ` · 还剩约 ${fmtMin(left)}` : ''}${V.sprint.todayMinutes() ? ` · 今天专注 ${V.sprint.todayMinutes()} 分钟` : ''}</span></div>
-      ${next ? `<section class="panel td-next"><span class="label">下一步</span>
-          <div class="td-next-main"><img class="study-cat" src="icons/study-cat.jpg" alt=""><div><b>${esc(next.name)}</b><span class="muted">${esc(next.detail)} · 约 ${fmtMin(next.mins)}</span></div></div>
+      <div class="desk-overview">
+      ${next ? `<section class="td-next desk-feature"><div class="desk-feature-copy"><span class="desk-next-label">${icon('play')}下一项训练</span>
+          <h2>${esc(next.name)}</h2><p>${esc(next.detail)}</p></div>
+          <div class="desk-photo" aria-hidden="true"><img src="icons/study-cat.jpg" alt=""></div>
           <div class="td-next-actions"><div class="td-sprint"${energy() === 'low' ? ' hidden' : ''}><span class="label">专注计时</span>${V.seg('td-sprint', [{ value: '0', label: '不计时' }, { value: '10', label: '10 分' }, { value: '15', label: '15 分' }, { value: '25', label: '25 分' }], String(K.get('sprint:len', 15)))}</div>
-            <button type="button" class="btn primary lg" data-act="td-next">${icon('play')}<span>${sprint ? '继续' : '开始'}</span></button></div></section>`
-        : `<section class="panel td-next td-done">${icon('circle-check')}<div><b>今天的计划完成了</b><span class="muted">可以休息了。还想练的话，下面每一项都能再练一组。</span></div></section>`}
-      <div class="panel rd-full"><div><h3>阅读真题训练</h3><span class="muted">回到原文找证据，独立再答一次</span></div><div class="row-actions"><button class="btn" data-act="td-papers">进入题库</button><button class="btn" data-act="td-expr">表达回忆</button>${V.papers.due().length ? '<button class="btn primary" data-act="td-paper-due">今日重练 · '+V.papers.due().length+' 题</button>' : ''}</div></div>
+            <button type="button" class="btn primary lg" data-act="td-next"><span>${sprint ? '继续训练' : '开始训练'}</span>${icon('arrow-right')}</button></div></section>`
+        : `<section class="td-next td-done desk-feature"><div class="desk-feature-copy"><span class="desk-next-label">${icon('circle-check')}今日计划</span><h2>今天练完了</h2><p>想再做一组？从下面选一科开始。</p></div></section>`}
+        <section class="desk-summary"><h2>计划进度</h2><div class="desk-count" aria-label="已完成 ${doneN} 项，共 ${list.length} 项"><strong>${doneN}</strong><span>/ ${list.length} 项</span></div>
+        <div class="desk-meter" aria-hidden="true"><i style="width:${100*doneN/Math.max(1,list.length)}%"></i></div>
+        <dl><div><dt>今日专注</dt><dd>${minutes} 分钟</dd></div><div><dt>剩余任务预计</dt><dd>${left ? fmtMin(left) : '已完成'}</dd></div></dl></section>
+      </div>
+      <section class="desk-subjects" aria-label="听说读写专项训练">${subjectLinks}</section>
+      <div class="desk-bottom"><section>
       <h3 class="section-title">今天的计划</h3>
       <ul class="td-list">${rows}</ul>
-      <h3 class="section-title">本周</h3><div class="td-weeks">${weekHtml()}</div>
       <details class="td-edit"${editing ? ' open' : ''}><summary>${icon('settings')}<span>调整每天的计划</span></summary>
         <div class="td-opts">${opts}</div><p class="muted">“一般”优先安排到期的阅读复习，每天轮换所选科目，最多四项。“很累”只练一个表达。</p></details>
+      </section><aside><h3 class="section-title">本周练习</h3><div class="td-weeks">${weekHtml()}</div>
+      <h3 class="section-title">阅读复盘</h3><div class="desk-review"><button class="btn" data-act="td-expr">${icon('repeat')}表达回忆</button>${due ? `<button class="btn primary" data-act="td-paper-due">今日重练 · ${due} 题</button>` : '<small>今天没有到期的阅读错题</small>'}</div></aside></div>
     </div>`
     const card = root.querySelector('.td-next')
     if (card && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (!editing) window.gsap?.fromTo(card,{y:4},{y:0,duration:0.2,clearProps:'transform'})
+      if (!entered) window.gsap?.fromTo(card,{y:8},{y:0,duration:0.3,clearProps:'transform'})
+      entered = true
       card.onpointermove = event => {
         if (event.pointerType!=='mouse') return
         const box = card.getBoundingClientRect()
@@ -213,6 +232,14 @@
     }
     if (['td-papers','td-paper-due'].includes(el.dataset.act))
       return openPapers(el.dataset.act === 'td-paper-due')
+    if (el.dataset.act === 'td-subject') {
+      const subject = subjects.find(s => s.page === el.dataset.subject)
+      if (subject) {
+        V.pages[subject.page].open(subject.sub)
+        V.go(subject.page)
+      }
+      return
+    }
     if (el.dataset.act === 'td-expr') return expressionItem().run()
     if (el.dataset.act === 'td-run')
       return list[Number(el.dataset.i)].run()
