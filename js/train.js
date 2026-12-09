@@ -11,7 +11,7 @@
   const T = V.trainer = {}
   const state = { get: k => db.get(k), put: r => db.put(r), cards: () => db.cards() }
 
-  const KIND = { intro: '初学', meaning: '英译中', spell: '中译英', listen: '听写' }
+  const KIND = { intro: '单词卡', meaning: '英译中', spell: '中译英', listen: '听写' }
   const PURPOSE = { intro: '', learn: '', retry: '再考', review: '到期复习', check1: '重学', check2: '重学检查', final: '本轮复测', recheck: '再考', extra: '加练', xcheck: '加练' }
   T.MODE = { daily: '今日训练', due: '到期复习', wrong: '只练错词' }
 
@@ -566,11 +566,25 @@
     const hintBtn = answered ? '' : `<button type="button" class="icon-btn" data-act="t-hint" title="提示（不计为独立答对）" aria-label="提示" aria-pressed="${!!cur.hinted}">${icon('lightbulb')}</button>`
     const hint = cur.hinted && !answered ? hintHtml(t, w) : ''
     if (t.purpose === 'intro') {
-      return `<div class="prompt-main en" lang="en">${esc(V.wordText(w))}</div>
-        <div class="prompt-sub">${pos}${speakBtn()}</div>
-        <div class="intro-meaning">${esc(w.meaning)}</div>
-        ${w.example ? `<p class="ans-example" lang="en">${highlight(w.example, w.words)}</p>` : ''}
-        ${w.extra ? `<p class="ans-extra">${esc(w.extra)}</p>` : ''}`
+      // Word card: English on the front, Chinese meaning and example on the back.
+      const flipped = !!cur.flipped
+      const left = session.tasks.filter(x => x.purpose === 'intro').length
+      return `<div class="wcard${flipped ? ' is-flipped' : ''}" data-act="t-flip" role="button" tabindex="0" aria-pressed="${flipped}" aria-label="${flipped ? '翻回英文面' : '翻面看中文'}">
+        <div class="wcard-inner">
+          <div class="wcard-face wcard-front" aria-hidden="${flipped}">
+            <span class="wcard-count">单词卡 · 还剩 ${left} 张</span>
+            <div class="prompt-main en" lang="en">${esc(V.wordText(w))}</div>
+            <div class="prompt-sub">${pos}${speakBtn()}</div>
+            <span class="wcard-tip">${icon('rotate-3d')}<span>翻面</span></span>
+          </div>
+          <div class="wcard-face wcard-back" aria-hidden="${!flipped}">
+            <span class="wcard-count" lang="en">${esc(w.words[0])}</span>
+            <div class="intro-meaning">${esc(w.meaning)}</div>
+            ${w.example ? `<p class="ans-example" lang="en">${highlight(w.example, w.words)}</p>` : ''}
+            ${w.extra ? `<p class="ans-extra">${esc(w.extra)}</p>` : ''}
+          </div>
+        </div>
+      </div>`
     }
     if (t.skill === 'meaning') {
       return `<div class="prompt-main en" lang="en">${esc(V.wordText(w))}</div><div class="prompt-sub">${pos}${speakBtn()}${hintBtn}</div>${hint}`
@@ -587,8 +601,11 @@
   }
 
   function areaHtml(t, cur) {
-    if (t.purpose === 'intro')
-      return `<div class="card-actions"><button type="button" class="btn primary lg" data-act="t-next"><span>下一个</span>${icon('arrow-right')}</button></div>`
+    if (t.purpose === 'intro') {
+      return `<div class="card-actions">
+        <button type="button" class="btn lg" data-act="t-flip">${icon('rotate-3d')}<span>${cur.flipped ? '看英文' : '翻面'}</span></button>
+        <button type="button" class="btn primary lg" data-act="t-next"${cur.flipped ? '' : ' disabled title="先翻面看中文"'}><span>下一张</span>${icon('arrow-right')}</button></div>`
+    }
     const zh = t.skill === 'meaning'
     const w = word(t.uid)
     const multi = zh && J.displaySenses(w.meaning).length > 1
@@ -851,6 +868,12 @@
       case 't-submit': return submit(false)
       case 't-unknown': return submit(true)
       case 't-next': return commitAndNext()
+      case 't-flip':
+        if (e.target.closest('[data-act="t-play"]') || !cur || cur.task.purpose !== 'intro')
+          return
+        cur.flipped = !cur.flipped
+        save()
+        return renderRun()
       case 't-judge': return judgeOverride(btn.dataset.r)
       case 't-play': return play()
       case 't-pause': return pause()
@@ -913,6 +936,12 @@
       e.preventDefault()
       return play()
     }
+    if (e.key === ' ' && session.current.task.purpose === 'intro' && e.target.id !== 't-answer') {
+      e.preventDefault()
+      session.current.flipped = !session.current.flipped
+      save()
+      return renderRun()
+    }
     if (e.key !== 'Enter')
       return
     // Enter that confirms a Chinese IME candidate must not submit.
@@ -922,7 +951,12 @@
       return
     e.preventDefault()
     const cur = session.current
-    if (cur.task.purpose === 'intro' || cur.pending)
+    if (cur.task.purpose === 'intro' && !cur.flipped) {
+      cur.flipped = true
+      save()
+      renderRun()
+    }
+    else if (cur.task.purpose === 'intro' || cur.pending)
       commitAndNext()
     else
       submit(false)

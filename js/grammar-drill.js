@@ -167,7 +167,8 @@
         byForm.set(it.form, x)
       }
       const weak = [...byForm].filter(([, x]) => x[0] < x[1]).map(([f]) => G.FORM[f].name)
-      return `<div class="panel sd-sum-box"><div class="sd-sum-score"><b>${run.firstOk}</b><span>/ ${firsts.length}</span></div><div><b>本组完成</b><div class="muted">第一次就答对 ${run.firstOk} 题${weak.length ? `；要再练：${weak.map(esc).join('、')}` : '，全部一次答对'}</div></div></div>`
+      const score = V.roundScore(run.firstOk, firsts.length)
+      return `<div class="panel sd-sum-box"><div class="sd-sum-score"><b>${score}</b><span>/ 10</span></div><div><b>本组得分 ${score} 分</b><div class="muted">第一次就答对 ${run.firstOk} / ${firsts.length} 题${weak.length ? `；要再练：${weak.map(esc).join('、')}` : '，全部一次答对'}</div></div></div>`
     })() : ''
     return `<div class="gd-home">${sum}
       <div class="panel gd-start">
@@ -198,8 +199,9 @@
     const input = item.type === 'id' ? optionsHtml(item)
       : `<input id="g-answer" class="text-input gd-input${sentence ? ' wide' : ''}" type="text" lang="en" autocomplete="off" autocorrect="off" autocapitalize="${sentence ? 'sentences' : 'off'}" spellcheck="false" value="${esc(run.typed)}" placeholder="${sentence ? '写出整句' : '填动词部分'}"${res ? ' readonly' : ''}>`
     const fb = res ? `<div class="sd-fb ${res.ok ? (res.hinted ? 'is-close' : 'is-right') : 'is-wrong'}">
-        <div class="sd-fb-row"><b>${res.ok ? (res.hinted ? '对了（看过规则，不算独立答对）' : '正确') : '不对'}</b></div>
-        ${res.ok ? '' : `<div class="sd-fb-row"><span class="label">答案</span><b lang="en">${esc(res.expect)}</b></div>`}
+        <div class="sd-fb-row"><b>${res.ok ? (res.hinted ? '对了（看过规则，不算独立答对）' : '正确') : '不对'}</b><span class="tag ${res.ok && !res.hinted ? 'ok' : 'bad'}">${res.ok && !res.hinted ? '本题 1 / 1 分' : '本题 0 / 1 分'}</span></div>
+        ${!res.ok && run.typed ? `<div class="sd-fb-row"><span class="label">你的答案</span><del lang="en">${esc(run.typed)}</del></div>` : ''}
+        ${res.ok ? '' : `<div class="sd-fb-row"><span class="label">改正为</span><b lang="en">${esc(res.expect)}</b></div>`}
         ${item.why && !res.ok ? `<div class="sd-fb-row"><span class="label">原句错在</span><span>${esc(item.why)}</span></div>` : ''}
         ${res.notes.length ? res.notes.map(n => `<div class="sd-fb-row"><span class="label">说明</span><span>${esc(n)}</span></div>`).join('') : ''}
         <div class="sd-fb-row muted"><span class="label">形式</span><span>${esc(f.name)}：<span lang="en">${esc(f.pat)}</span></span></div></div>` : ''

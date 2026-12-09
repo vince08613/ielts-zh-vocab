@@ -14,7 +14,9 @@
   const DAY = 864e5
   const STEPS = [1, 3, 7, 15, 30, 60]
   const RUN = 10
-  const SUBS = [{ value: 'phrase', label: '语料' }, { value: 'sent', label: '句子' }, { value: 'browse', label: '浏览' }]
+  // 背词训练 runs the vocabulary trainer on the 写作词汇 wordbook (word cards, 英译中, 中译英);
+  // 语料默写 is the phrase-writing drill with its own 1-3-7-15-30-60 day reviews.
+  const SUBS = [{ value: 'train', label: '背词训练' }, { value: 'phrase', label: '语料默写' }, { value: 'sent', label: '句子' }, { value: 'browse', label: '浏览' }]
 
   let run = null // { ids, pos, res, typed, hint, firstOk, first: Set, again: Map(id -> times queued), prev }
   let reveal = new Set()
@@ -24,7 +26,7 @@
   const byId = id => phrases().find(p => p.id === id)
   const stats = () => K.get('wvstats', {})
   const isDue = (x, now) => x && x.n && x.due && x.due <= now
-  const sub = () => K.get('wv:sub', 'phrase')
+  const sub = () => K.get('wv:sub', 'train')
 
   /* ---------- sentences: the shared translation drill ---------- */
 
@@ -248,8 +250,10 @@
       sent.render(box)
     else if (s === 'browse')
       box.innerHTML = browseHtml()
-    else
+    else if (s === 'phrase')
       box.innerHTML = homeHtml()
+    else
+      box.innerHTML = V.bookTrain.html('WV', { note: '13 个话题' })
   }
 
   function act(name, el, body) {

@@ -58,6 +58,7 @@
         const remaining = run.deadline - Date.now()
         if (remaining <= 0) return submit(true)
         el.textContent = '剩余 '+K.clock(Math.ceil(remaining / 1000))
+        el.closest('.cbt-time')?.classList.toggle('is-low', remaining < 600000)
       }
       const tick = setInterval(update,500)
       timer = () => clearInterval(tick)
@@ -228,7 +229,7 @@
     const r = rev && run.review[run.n]
     return passage().paras.map((p,i)=>{
       const spans = rev ? [r?.evidence].filter(Boolean) : run.marks
-      const selected = spans.filter(m=>m.i===i && (!paper.exam || m.part===passage().part)).map(m=>[m.start,m.end])
+      const selected = spans.filter(m=>m.i===i && (!paper.exam || m.part===passage().part)).map(m=>[m.start,m.end,m.note])
       let anchor = -1
       if (rev && r?.seen && current()?.why?.label===p.label) {
         const phrase = current().why.phrase
@@ -238,9 +239,9 @@
       }
       selected.sort((a,b)=>a[0]-b[0])
       let at=0, html=''
-      for (const [a,b] of selected) {
+      for (const [a,b,note] of selected) {
         if (b<=at || a<0) continue
-        html+=esc(p.text.slice(at,Math.max(a,at)))+'<mark class="hl"'+(a<=anchor && anchor<b?' data-anchor':'')+'>'+esc(p.text.slice(Math.max(at,a),b))+'</mark>'
+        html+=esc(p.text.slice(at,Math.max(a,at)))+'<mark class="hl'+(note!=null?' has-note':'')+'"'+(note?' title="'+esc(note)+'"':'')+(a<=anchor && anchor<b?' data-anchor':'')+'>'+esc(p.text.slice(Math.max(at,a),b))+'</mark>'
         at=b
       }
       html+=esc(p.text.slice(at))
@@ -271,6 +272,34 @@
           (q.why?'<p>'+esc(q.why.keyword)+' → '+esc(q.why.phrase)+'<br>'+esc(q.why.detail)+'</p>'+button('report-jump','回原文核对','data-n="'+n+'"'):'<p>解析待核对</p>')+'</li>'
       }).join('')+'</ol>' : '')+'</section>'
   }
+  // Computer-delivered IELTS look: candidate bar with countdown, passage and questions side by
+  // side with a draggable divider, a question navigator by part, text size and colour options.
+  const FONTS = { s: '小', m: '标准', l: '大', xl: '特大' }
+  const COLOURS = { std: '黑字白底', dark: '白字黑底', yellow: '黄字黑底' }
+  const prefs = () => Object.assign({ font: 'm', colour: 'std', split: 50 }, K.get('paper:cbt', {}))
+  const setPrefs = patch => K.set('paper:cbt', Object.assign(prefs(), patch))
+  const ic = (name, label) => V.icon(name) + (label ? '<span>' + esc(label) + '</span>' : '')
+  const iconBtn = (act, name, label, attr = '') => '<button type="button" class="btn cbt-ib" data-paper="' + act + '" title="' + esc(label) + '" aria-label="' + esc(label) + '" ' + attr + '>' + V.icon(name) + '</button>'
+  function partInstr(part, pool) {
+    const ns = pool.filter(n => paper.questions.find(x => x.n === n).part === part)
+    return ns.length ? 'Read the text and answer Questions ' + ns[0] + (ns.length > 1 ? '–' + ns[ns.length - 1] : '') + '.' : ''
+  }
+  function navHtml(pool, rev) {
+    const parts = paper.exam ? [...new Set(pool.map(n => paper.questions.find(x => x.n === n).part))] : [passage().part || 1]
+    const partOf = n => (paper.exam ? paper.questions.find(x => x.n === n).part : parts[0])
+    const cur = current()
+    return parts.map((part) => {
+      const ns = pool.filter(n => partOf(n) === part)
+      const done = ns.filter(n => (rev ? run.review[n]?.seen || run.review[n]?.second : run.answers[n])).length
+      const btns = ns.map((n) => {
+        const st = rev ? (run.review[n]?.seen ? ' is-ans is-seen' : run.review[n]?.second ? ' is-ans' : '') + (run.first[n]?.ok === false ? ' is-wrong' : run.first[n]?.ok ? ' is-right' : '')
+          : (run.answers[n] ? ' is-ans' : '') + (run.unsure[n] ? ' is-flag' : '')
+        return '<button type="button" class="cbt-q' + st + '" data-paper="pick" data-n="' + n + '" aria-pressed="' + (run.n === n) + '" aria-label="第 ' + n + ' 题' + (st.includes('is-ans') ? '，已答' : '') + (st.includes('is-flag') ? '，标记复查' : '') + '">' + n + '</button>'
+      }).join('')
+      const here = cur && partOf(cur.n) === part
+      return '<div class="cbt-grp' + (here ? ' is-here' : '') + '"><span class="cbt-grp-label" data-paper="part" data-first="' + ns[0] + '" role="button" tabindex="0">Part ' + part + '<small>' + done + ' / ' + ns.length + '</small></span><span class="cbt-grp-qs">' + btns + '</span></div>'
+    }).join('')
+  }
   function draw() {
     if (!body || !active) return
     selection = null
@@ -279,30 +308,72 @@
     const marked = rev ? Object.values(run.first).filter(x=>x.ok!==null) : []
     const pool = rev && !run.showAll && run.queue.length ? run.queue : run.numbers
     const pos = pool.indexOf(run.n)
-    const nav = pool.map(n=>'<button class="chip-btn" data-paper="pick" data-n="'+n+'" aria-pressed="'+(run.n===n)+'">'+n+
-      (rev ? run.review[n]?.seen?' ✓':run.review[n]?.second?' •':'' : run.unsure[n]?' ?':run.answers[n]?' •':'')+'</button>').join('')
+    const pf = prefs()
+    const kind = run.parent?'错题强化':run.retry?'今日重练':paper.exam?'整套模考':paper.cloze?'原句定位填空':paper.localDrill?'配套定位练习':paper.original?'原创判断题':'原书题'
     const tools = rev ? (!review().seen && !review().second ? button('evidence','记为本题证据') : '') :
-      button('mark','划关键词')+button('clear','清除划线')
-    body.innerHTML='<section class="rd-run paper-desk'+(run.pane==='q'?' show-q':'')+'"><div class="rd-bar">'+button('home','返回题库')+
-      '<strong>'+ref(paper)+'</strong><span class="tag">'+(run.parent?'错题强化':run.retry?'今日重练':paper.exam?'整套模考':paper.cloze?'原句定位填空':paper.localDrill?'配套定位练习':paper.original?'原创判断题':'原书题')+'</span><span class="spacer"></span>'+
-      (rev ? '<span>复盘 '+run.queue.length+' 题 · 已计分 '+marked.length+' 题 · 待补答案 '+(run.numbers.length-marked.length)+'</span>' :
-        '<span data-clock></span> '+(q?button('finish','交卷','',true):''))+'</div><div class="rd-pane-seg sk-actions">'+
-      button('text','原文')+button('q',rev && review().seen?'返回本题解析':rev?'复盘':'题目')+'</div><div class="rd-split"><section class="rd-text" data-scroll="text"><div class="rd-tools">'+tools+'</div><article class="rd-article"><h3>'+esc(title(passage()))+'</h3>'+article()+'</article></section>'+
+      '<button type="button" class="btn" data-paper="mark">'+ic('highlighter','划关键词')+'</button><button type="button" class="btn" data-paper="note">'+ic('sticky-note','笔记')+'</button><button type="button" class="btn ghost" data-paper="clear">'+ic('eraser','清除划线')+'</button>'
+    const notes = run.marks.filter(m=>m.note!=null && (!paper.exam || m.part===passage().part))
+    const noteList = !rev && notes.length ? '<details class="cbt-notes" open><summary>'+ic('sticky-note','笔记 '+notes.length)+'</summary><ul>'+notes.map(m=>{
+      const i=run.marks.indexOf(m)
+      return '<li><q lang="en">'+esc(m.text.slice(0,60))+'</q><textarea class="text-input" rows="2" data-note="'+i+'" placeholder="写下你的笔记">'+esc(m.note)+'</textarea><button type="button" class="btn ghost cbt-ib" data-paper="unnote" data-i="'+i+'" title="删除笔记" aria-label="删除笔记">'+V.icon('trash-2')+'</button></li>'}).join('')+'</ul></details>' : ''
+    const settings = '<details class="cbt-settings"><summary class="btn cbt-ib" title="字号和颜色" aria-label="字号和颜色">'+V.icon('type')+'</summary><div class="cbt-pop" role="group" aria-label="显示设置">'+
+      '<span class="label">字号</span><div class="seg">'+Object.entries(FONTS).map(([k,v])=>'<button type="button" data-paper="font" data-v="'+k+'" aria-pressed="'+(pf.font===k)+'">'+v+'</button>').join('')+'</div>'+
+      '<span class="label">颜色</span><div class="seg">'+Object.entries(COLOURS).map(([k,v])=>'<button type="button" data-paper="colour" data-v="'+k+'" aria-pressed="'+(pf.colour===k)+'">'+v+'</button>').join('')+'</div></div></details>'
+    const part = passage().part
+    body.innerHTML='<section class="rd-run paper-desk cbt cbt-fs-'+pf.font+' cbt-c-'+pf.colour+(rev?' is-review':'')+(run.pane==='q'?' show-q':'')+'" style="--cbt-split:'+pf.split+'%">'+
+      '<header class="cbt-top"><div class="cbt-cand">'+V.icon('user-round')+'<div><b>IELTS Academic Reading</b><span>'+esc(ref(paper))+' · '+kind+'</span></div></div>'+
+      '<div class="cbt-time">'+(rev ? ic('clipboard-list','复盘 '+run.queue.length+' 题 · 已计分 '+marked.length+' · 待补答案 '+(run.numbers.length-marked.length)) : V.icon('clock')+'<span data-clock></span>')+'</div>'+
+      '<div class="cbt-actions">'+settings+'<button type="button" class="btn ghost" data-paper="home">'+ic('chevron-left','返回题库')+'</button>'+(!rev && q ? '<button type="button" class="btn primary" data-paper="finish">'+ic('send','交卷')+'</button>' : '')+'</div></header>'+
+      '<div class="cbt-partbar"><b>'+(paper.exam ? 'Part '+part : esc(kind))+'</b><span lang="en">'+esc(paper.exam ? partInstr(part,pool) : partInstr(part, pool) || '')+'</span></div>'+
+      '<div class="rd-pane-seg sk-actions">'+button('text','原文')+button('q',rev && review().seen?'返回本题解析':rev?'复盘':'题目')+'</div>'+
+      '<div class="rd-split cbt-split"><section class="rd-text" data-scroll="text"><div class="rd-tools">'+tools+'</div>'+noteList+'<article class="rd-article"><h3>'+esc(title(passage()))+'</h3>'+article()+'</article></section>'+
+      '<div class="cbt-divider" role="separator" aria-orientation="vertical" aria-label="拖动调整原文和题目的宽度" aria-valuenow="'+pf.split+'" aria-valuemin="25" aria-valuemax="75" tabindex="0">'+V.icon('grip-vertical')+'</div>'+
       '<section class="rd-qs" data-scroll="q">'+(rev ? reportHtml() : '')+
-      (paper.exam ? '<nav class="chips exam-parts" aria-label="切换文章">'+[...new Set(pool.map(n=>paper.questions.find(q=>q.n===n).part))].map(part=>{
-        const first=pool.find(n=>paper.questions.find(q=>q.n===n).part===part)
-        return button('pick','Passage '+part,'data-n="'+first+'" aria-pressed="'+(part===q.part)+'"')
-      }).join('')+'</nav>':'')+(rev ? '<h3>证据复盘</h3><p class="muted">错题、没把握和待补答案的题已集中在这里。'+(run.queue.length?'':'本次全部独立答对。')+'</p>' : '')+
+      (rev ? '<h3>证据复盘</h3><p class="muted">错题、没把握和待补答案的题已集中在这里。'+(run.queue.length?'':'本次全部独立答对。')+'</p>' : '')+
       (rev && run.queue.length<run.numbers.length && run.queue.length ? button('all',run.showAll?'只看复盘题':'查看全部题目') : '')+
-      '<div class="chips paper-nav">'+nav+'</div>'+(q ? questionHtml(q) : '<p>这篇原文还缺题页。</p>')+
+      (q ? questionHtml(q) : '<p>这篇原文还缺题页。</p>')+
       '<div class="sk-actions">'+(pos>0?button('pick','上一题','data-n="'+pool[pos-1]+'"'):'')+
-      (pos<pool.length-1?button('pick','下一题','data-n="'+pool[pos+1]+'"',true):rev?button('home','完成复盘','',true):q?button('finish','交卷','',true):'')+'</div></section></div></section>'
+      (pos<pool.length-1?button('pick','下一题','data-n="'+pool[pos+1]+'"',true):rev?button('home','完成复盘','',true):q?button('finish','交卷','',true):'')+'</div></section></div>'+
+      '<footer class="cbt-foot">'+(!rev && q ? '<button type="button" class="btn cbt-flag" data-paper="flag" aria-pressed="'+!!run.unsure[run.n]+'">'+ic('bookmark',run.unsure[run.n]?'已标记复查':'标记复查')+'</button>' : '<span></span>')+
+      '<nav class="paper-nav cbt-nav" aria-label="题号">'+navHtml(pool,rev)+'</nav>'+
+      '<div class="cbt-arrows">'+iconBtn('pick','arrow-left','上一题',pos>0?'data-n="'+pool[pos-1]+'"':'disabled')+iconBtn('pick','arrow-right','下一题',pos<pool.length-1?'data-n="'+pool[pos+1]+'"':'disabled')+'</div></footer></section>'
     body.querySelectorAll('[data-scroll]').forEach(el=>{
       const posKey = el.dataset.scroll==='text' ? textPosition() : 'q'
       el.scrollTop=run.pos[posKey] || 0
       el.onscroll=()=>{if (active && run && el.isConnected && el.clientHeight) {run.pos[posKey]=el.scrollTop; save()}}
     })
+    body.querySelector('.cbt-nav [aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
     clock()
+  }
+  /** Drag (or arrow keys on) the divider between the passage and the questions. */
+  function wireDivider(el) {
+    let drag = null
+    const apply = (pct) => {
+      const v = Math.max(25, Math.min(75, Math.round(pct)))
+      const desk = el.querySelector('.cbt')
+      desk?.style.setProperty('--cbt-split', v + '%')
+      desk?.querySelector('.cbt-divider')?.setAttribute('aria-valuenow', v)
+      return v
+    }
+    el.addEventListener('pointerdown', (e) => {
+      const d = e.target.closest('.cbt-divider')
+      if (!d) return
+      const box = d.parentElement.getBoundingClientRect()
+      drag = { box, id: e.pointerId }
+      d.setPointerCapture(e.pointerId)
+      e.preventDefault()
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (drag) drag.v = apply(((e.clientX - drag.box.left) / drag.box.width) * 100)
+    })
+    const end = () => { if (drag?.v) setPrefs({ split: drag.v }); drag = null }
+    el.addEventListener('pointerup', end)
+    el.addEventListener('pointercancel', end)
+    el.addEventListener('keydown', (e) => {
+      if (!e.target.closest?.('.cbt-divider') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+      e.preventDefault()
+      setPrefs({ split: apply(prefs().split + (e.key === 'ArrowLeft' ? -5 : 5)) })
+    })
   }
   function setPane(pane) {
     run.pane=pane
@@ -417,11 +488,20 @@
     if (a==='text' || a==='q') return setPane(a)
     if (a==='jump') return jump()
     if (a==='zoom') return zoomPlate()
+    if (a==='font' || a==='colour') {
+      setPrefs({ [a]: el.dataset.v })
+      save(); draw()
+      body.querySelector('.cbt-settings')?.setAttribute('open', '')
+      return
+    }
+    if (a==='flag') run.unsure[run.n]=!run.unsure[run.n]
+    if (a==='unnote') run.marks.splice(Number(el.dataset.i),1)
     if (a==='clear') run.marks=[]
-    if (a==='mark' || a==='evidence') {
+    if (a==='mark' || a==='evidence' || a==='note') {
       capture()
       if (!selection?.text.trim()) return V.toast('请在原文同一段内选中关键词或证据句')
       if (a==='mark') run.marks.push(selection)
+      else if (a==='note') run.marks.push(Object.assign({}, selection, { note: '' }))
       else { review().evidence=selection; run.pane='q' }
       window.getSelection()?.removeAllRanges()
     }
@@ -435,6 +515,7 @@
     }
     if (a==='all') {run.showAll=!run.showAll; if (!run.showAll) run.n=run.queue[0]}
     if (a==='pick') {run.n=Number(el.dataset.n);run.pos.q=0}
+    if (a==='part') {run.n=Number(el.dataset.first);run.pos.q=0}
     if (a==='second' && !M.checkSecond(run,current(),review().draft,match,Date.now()))
       return V.toast('先标出原文证据并填写二答')
     if (a==='reason') review().reason=reasons[Number(el.dataset.i)]
@@ -449,10 +530,16 @@
     }
     save(); draw()
     if (a==='reveal' && current().why) jump()
+    if (a==='note') body.querySelector('[data-note="'+(run.marks.length-1)+'"]')?.focus()
   }
   function onInput(e) {
     const el=e.target
     if (!run) return
+    if (el.dataset.note!=null) {
+      const m=run.marks[Number(el.dataset.note)]
+      if (m) { m.note=el.value; save() }
+      return
+    }
     if (run.phase==='run' && run.deadline && run.deadline<=Date.now()) return submit(true)
     if (el.matches('[data-response]')) {
       if (run.phase==='run') run.answers[run.n]=el.value
@@ -461,6 +548,14 @@
     else if (el.dataset.pair) review()[el.dataset.pair]=el.value
     else return
     save()
+    // Keep the navigator in step with the answer without redrawing the input being typed in.
+    const nb = body.querySelector('.cbt-nav [data-n="'+run.n+'"]')
+    if (nb && run.phase==='run') {
+      nb.classList.toggle('is-ans', !!run.answers[run.n])
+      nb.classList.toggle('is-flag', !!run.unsure[run.n])
+      const fl = body.querySelector('.cbt-flag')
+      if (fl && el.matches('[data-unsure]')) draw()
+    }
   }
   async function render(el) {
     active=true
@@ -477,6 +572,7 @@
     if (K.get('paper:wantDue',false)) {K.set('paper:wantDue',false);beginDue()}
   }
   function mount(el) {
+    wireDivider(el)
     el.addEventListener('pointerdown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))capture()})
     el.addEventListener('mousedown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))e.preventDefault()})
     el.addEventListener('click',e=>{const btn=e.target.closest('[data-paper]');if(btn && active)action(btn)})

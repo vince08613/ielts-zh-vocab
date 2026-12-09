@@ -205,12 +205,15 @@
     }
   }
 
-  function feedbackHtml(f) {
+  /** Four-criterion band estimate, corrections and a rewritten model answer for one take. */
+  function feedbackHtml(f, take, part) {
     if (!f) return ''
-    return '<div class="sp-feedback"><strong>表达练习分 · '+f.score+' / 4</strong>'+
-      '<p class="muted">依据转写检查展开、连接、细节和常见语法。发音请对照录音，官方 Band 需考官综合评定。</p>'+
-      '<ul>'+f.checks.map(x=>'<li><b>'+esc(x.label)+'</b> · '+esc(x.detail)+'</li>').join('')+'</ul>'+
-      f.corrections.map(c=>'<p><del lang="en">'+esc(c.before)+'</del> → <b lang="en">'+esc(c.after)+'</b><br>'+esc(c.explanation)+'</p>').join('')+'</div>'
+    const b = take && V.speakingFeedback.bands ? V.speakingFeedback.bands(take.transcript, part, { secs: take.secs, refined: take.refined || take.revised }) : null
+    const fixes = f.corrections.map(c => '<li><del lang="en">' + esc(c.before) + '</del><b lang="en">' + esc(c.after) + '</b><span class="muted">' + esc(c.explanation) + '</span></li>').join('')
+    return '<div class="sp-feedback">' +
+      (b ? V.bandHtml(b, { title: '口语四项估分' }) : '') +
+      (fixes ? '<h4 class="section-title">需要改正的说法</h4><ul class="sc-samples">' + fixes + '</ul>' : '') +
+      '<details class="sp-checks"><summary>表达检查 · ' + f.score + ' / 4</summary><ul>' + f.checks.map(x => '<li class="' + (x.ok ? 'ok' : 'warn') + '"><b>' + esc(x.label) + '</b> · ' + esc(x.detail) + '</li>').join('') + '</ul></details></div>'
   }
   function revise(el) {
     const take = [...takes.values(), ...firstTakes.values()].find(t=>t.id===el.dataset.id)
@@ -238,14 +241,14 @@
   }
 
   function takeHtml(take, part) {
-    const [lv, msg] = judgeLength(take.secs, part)
+    const [lv, msg] = take.typed ? ['ok', ''] : judgeLength(take.secs, part)
     const fill = take.fillers.map(([f, n]) => `<span class="chip" lang="en">${esc(f)} ×${n}</span>`).join('')
     return `<div class="sp-take">
       ${take.url ? `<audio controls preload="metadata" src="${take.url}"></audio>` : ''}
-      <div class="w-stats"><span class="${lv === 'warn' ? 'warn' : ''}">时长 <b>${K.clock(take.secs)}</b>${msg ? ` · ${esc(msg)}` : ''}</span>
-        ${take.transcript ? `<span>${take.revised ? '人工校正' : take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
+      <div class="w-stats">${take.typed ? '' : `<span class="${lv === 'warn' ? 'warn' : ''}">时长 <b>${K.clock(take.secs)}</b>${msg ? ` · ${esc(msg)}` : ''}</span>`}
+        ${take.transcript ? `<span>${take.typed ? '打字回答' : take.revised ? '人工校正' : take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
       ${take.transcript ? `<p class="sp-transcript" lang="en">${esc(take.transcript)}</p>` : ''}
-      ${part!=='pron' ? feedbackHtml(take.feedback) || '<p class="muted">至少需要五个可识别的英文词才能分析本次表达。</p>' : ''}
+      ${part!=='pron' ? feedbackHtml(take.feedback, take, part) || '<p class="muted">至少需要五个可识别的英文词才能分析本次表达。</p>' : ''}
       ${take.revised ? '<details><summary>校正前的转写</summary><p lang="en">'+esc(take.machine || '空白')+'</p></details>' : ''}
       ${part!=='pron' ? '<details class="sp-edit"><summary>校正转写并重新评分</summary><label>我实际说的英文<textarea class="text-area" lang="en">'+esc(take.transcript || '')+'</textarea></label><button type="button" class="btn" data-act="sp-revise" data-id="'+take.id+'" '+(take.processing?'disabled':'')+'>保存并评分</button></details>' : ''}
       ${take.original && take.original !== take.transcript ? `<details><summary>查看实时转写原稿</summary><p lang="en">${esc(take.original)}</p></details>` : ''}
@@ -277,7 +280,23 @@
       (canCount ? '<button type="button" class="btn" data-act="sp-credit" data-key="'+esc(key)+'" '+(credited?'disabled':'')+'>'+(credited?'今天已计入这道题':'我已完整回答，计入今天')+'</button>' : '')+'</div>' : ''
     return `<div class="sp-rec"><button type="button" class="sp-recbtn" data-act="sp-rec" data-key="${esc(key)}" data-part="${part}" data-limit="${limit || 0}" data-label="${esc(label)}" data-auto="${autoStop ? 1 : 0}">${icon('mic')}<span>${take ? '重新录' : '录音回答'}</span></button>
       ${micFailure?.key === key ? `<p role="alert">${esc(micFailure.text)}</p>` : ''}
+      ${!take && part !== 'pron' ? `<details class="sp-type"><summary>${icon('pen-line')}<span>不方便录音：打字回答并估分</span></summary>
+        <textarea class="text-area" lang="en" rows="4" spellcheck="false" placeholder="用英文写下你会怎么回答" data-sp-typed="${esc(key)}"></textarea>
+        <button type="button" class="btn primary" data-act="sp-typed" data-key="${esc(key)}" data-part="${part}" data-label="${esc(label)}">${icon('gauge')}<span>估分</span></button></details>` : ''}
       ${take ? takeHtml(take, part) + controls : ''}</div>`
+  }
+
+  /** A typed answer is scored like a corrected transcript; it has no audio and no speaking rate. */
+  function typedTake(el) {
+    const box = el.closest('details').querySelector('textarea')
+    const text = box.value.trim()
+    if (words(text) < 8) return V.toast('至少写 8 个英文词')
+    const part = el.dataset.part
+    const take = { id: K.id(), at: Date.now(), part, url: '', secs: 0, transcript: text, words: words(text), wpm: null, fillers: fillersOf(text), transcribed: true, revised: true, typed: true }
+    take.feedback = V.speakingFeedback.evaluate(text, part)
+    takes.set(el.dataset.key, take)
+    K.set('spk', history().concat({ id: take.id, at: take.at, key: el.dataset.key, label: el.dataset.label, secs: 0, source: '打字回答', ...textStats(take) }).slice(-200))
+    renderBody()
   }
 
   /* ---------- Part 1 ---------- */
@@ -561,6 +580,7 @@
       case 'sp-rec':
         return startRec(el.dataset.key, Number(el.dataset.limit), el.dataset.label, el.dataset.auto === '1')
       case 'sp-revise': return revise(el)
+      case 'sp-typed': return typedTake(el)
       case 'sp-refine':
         return refine([...takes.values(), ...firstTakes.values()].find(t => t.id === el.dataset.id))
       case 'sp-credit': {

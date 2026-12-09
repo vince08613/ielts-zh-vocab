@@ -10,6 +10,7 @@
   const SK = window.SKILLS_DATA || { spelling: [], spellingNote: '' }
 
   const TABS = [
+    { value: 'scenes', label: '场景词汇', icon: 'map-pin' },
     { value: '179', label: '179 考点词', icon: 'headphones' },
     { value: 'info', label: '信息听写', icon: 'audio-lines' },
     { value: 'spell', label: '英美拼写', icon: 'spell-check' },
@@ -290,8 +291,12 @@
   function renderBody() {
     if (!body)
       return
-    if (tab === '179')
-      drill.render(body)
+    if (tab === 'scenes')
+      body.innerHTML = V.bookTrain.html('LSV', { note: '《雅思听力场景词汇》PDF 16 个场景' })
+    else if (tab === '179') {
+      body.innerHTML = `${V.bookTrain.html('L179', { title: '179 考点词 · 背词训练' })}<h2 class="section-title">同义替换听写</h2><div class="l179-drill"></div>`
+      drill.render(body.querySelector('.l179-drill'))
+    }
     else if (tab === 'info')
       body.innerHTML = infoHtml()
     else if (tab === 'spell')
@@ -303,9 +308,9 @@
   }
 
   function render() {
-    tab = K.get('tab:listening', '179')
+    tab = K.get('tab:listening', 'scenes')
     if (!TABS.some(t => t.value === tab))
-      tab = '179'
+      tab = 'scenes'
     root.innerHTML = `<div class="skill">${K.head('听力', '', K.tabs(TABS, tab))}<div class="sk-body"></div></div>`
     body = root.querySelector('.sk-body')
     renderBody()
@@ -330,6 +335,8 @@
     }
     if (name.startsWith('sd-'))
       return drill.act(name, el)
+    if (name.startsWith('bt-'))
+      return V.bookTrain.act(name, el)
     switch (name) {
       case 'd-start': return dStart()
       case 'd-weak': return dStart(true)

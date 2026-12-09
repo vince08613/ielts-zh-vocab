@@ -20,8 +20,9 @@
 
   const ACTIVE = 6 // new words in play at the same time
   const CHECK = ['check1', 'check2', 'final', 'recheck', 'xcheck']
-  // Lower runs first: relearning checks, due reviews, new words, early practice, end-of-round checks.
-  const PRIORITY = { check1: 0, check2: 0, recheck: 0, xcheck: 0, review: 1, intro: 2, learn: 2, retry: 2, extra: 3, final: 4 }
+  // Lower runs first: relearning checks, due reviews, word cards of newly activated words,
+  // new-word tests, early practice, end-of-round checks.
+  const PRIORITY = { check1: 0, check2: 0, recheck: 0, xcheck: 0, review: 1, intro: 1.5, learn: 2, retry: 2, extra: 3, final: 4 }
   // Which counter an answer adds to: 听写 counts as English.
   const GROUP = { meaning: 'meaning', spell: 'spell', listen: 'spell' }
   const SKILL_NAME = { meaning: '英译中', spell: '中译英', listen: '听写' }
@@ -110,7 +111,10 @@
     return g
   }
 
-  /** Bring new words into play, up to ACTIVE at a time. */
+  /**
+   * Bring new words into play, up to ACTIVE at a time. Every newly activated word first shows
+   * its word card; the cards of a batch come one after another, then the tests start.
+   */
   function activate(s, state, cfg) {
     const cap = Math.min(ACTIVE, cfg.groupSize)
     let n = 0
@@ -121,7 +125,7 @@
         continue
       s.active.push(uid)
       if (!w)
-        add(s, { uid, skill: '', track: 'learn', purpose: 'intro', minStep: s.step + 2 * n })
+        add(s, { uid, skill: '', track: 'learn', purpose: 'intro', minStep: s.step })
       add(s, { uid, skill: pickSkill(s, w, cfg), track: 'learn', purpose: 'learn', minStep: s.step + (w ? between(s, 0, 2) : 3 + 2 * n) })
       n++
     }

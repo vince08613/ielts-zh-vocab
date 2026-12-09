@@ -808,5 +808,101 @@
     return out
   }
 
-  return { tokenize, stem, setMacros, setDict, hasDict, setSpelling, parseKey, check, spans, expandRef, flat, forms, ppOf, pastOf, ingOf, third, distance, suggest }
+  /**
+   * Marks out of 10 for a checked translation, a corrected version of the learner's own
+   * sentence and concrete advice. res: the result of check().
+   * parts: meaning 4, grammar 3, spelling 2, style 1 (each scored down from full marks).
+   */
+  function grade(res) {
+    const issues = res.issues || []
+    const n = (kind, level) => issues.filter(x => x.kind === kind && (!level || x.level === level)).length
+    const req = (res.keys || []).filter(k => !k.opt)
+    const keyShare = req.length ? res.keysOk / req.length : 1
+    const meaningErr = issues.filter(x => x.kind === 'meaning' && x.level === 'error' && !x.zh).length
+    let meaning = 4 * keyShare - 1.5 * meaningErr - 0.5 * n('phrase')
+    if (res.exact)
+      meaning = 4
+    const grammarErr = n('grammar', 'error')
+    const grammarWarn = n('grammar', 'warn')
+    const parts = {
+      meaning: { got: clamp(meaning, 0, 4), max: 4, name: '意思' },
+      grammar: { got: clamp(3 - 1.5 * grammarErr - 0.5 * grammarWarn, 0, 3), max: 3, name: '语法' },
+      spelling: { got: clamp(2 - 0.75 * n('spell'), 0, 2), max: 2, name: '拼写' },
+      style: { got: clamp(1 - 0.34 * n('style'), 0, 1), max: 1, name: '规范' },
+    }
+    for (const p of Object.values(parts))
+      p.got = Math.round(p.got * 2) / 2
+    let total = Object.values(parts).reduce((a, p) => a + p.got, 0)
+    if (res.verdict === 'right')
+      total = Math.max(total, 9)
+    if (res.exact && res.verdict === 'right')
+      total = 10
+    // Grammar and spelling cannot make up for a sentence that does not say what the Chinese says.
+    if (!res.exact && keyShare < 0.5)
+      total = Math.min(total, 2 + 4 * keyShare)
+    total = Math.round(Math.min(10, total) * 2) / 2
+
+    // The learner's sentence with the fixes that can be applied safely.
+    let fixed = String(res.text || '')
+    const edits = issues.filter(x => x.kind === 'spell' && x.fix && x.s != null).sort((a, b) => b.s - a.s)
+    for (const x of edits) {
+      const word = x.fix.split(' / ')[0]
+      const orig = fixed.slice(x.s, x.e)
+      fixed = fixed.slice(0, x.s) + (/^[A-Z]/.test(orig) ? word[0].toUpperCase() + word.slice(1) : word) + fixed.slice(x.e)
+    }
+    fixed = fixed.replace(/[，]/g, ', ').replace(/[。]/g, '.').replace(/[；]/g, '; ').replace(/[？]/g, '?').replace(/\s+([,.;?])/g, '$1').trim()
+    // Safe grammar repairs: modal + to + verb, discuss about, double comparatives.
+    fixed = fixed.replace(/\b(can|could|should|must|may|might|will|would)\s+to\s+(?=[a-z])/gi, '$1 ')
+      .replace(/\b(discuss(?:es|ed|ing)?)\s+about\b/gi, '$1')
+      .replace(/\bmore (better|worse|easier|harder|bigger|smaller)\b/gi, '$1')
+      .replace(/[,;:]+$/, '')
+    if (fixed && /^[a-z]/.test(fixed))
+      fixed = fixed[0].toUpperCase() + fixed.slice(1)
+    if (fixed && !/[.!?]["']?$/.test(fixed))
+      fixed += '.'
+
+    const advice = []
+    const missing = req.filter(k => !k.ok).map(k => k.zh)
+    if (missing.length)
+      advice.push(`补译：${missing.join('、')}。对照“推荐表达”里标出的词。`)
+    for (const x of issues.filter(i => i.kind === 'grammar'))
+      advice.push(x.fix ? `${x.msg} 改成：${x.fix}` : x.msg)
+    for (const x of issues.filter(i => i.kind === 'spell'))
+      advice.push(`${x.word} 拼错了${x.fix ? `，应为 ${x.fix.split(' / ')[0]}` : ''}。`)
+    for (const t of (res.targets || []).filter(t => !t.ok))
+      advice.push(`用上本句要练的语料 ${t.en}（${t.zh}）。`)
+    for (const x of issues.filter(i => i.kind === 'style' || (i.kind === 'meaning' && i.level === 'tip' && !i.zh)))
+      advice.push(x.msg)
+    if (!advice.length && !res.exact)
+      advice.push('意思和语法都没问题。读一遍推荐表达，看看有没有更地道的搭配可以借用。')
+    return {
+      total, max: 10, parts,
+      fixed: fixed !== String(res.text || '').trim() ? fixed : '',
+      best: res.ref || '',
+      advice: [...new Set(advice)].slice(0, 6),
+      level: total >= 9 ? 'great' : total >= 7 ? 'good' : total >= 5 ? 'fair' : 'poor',
+    }
+  }
+  function clamp(v, a, b) {
+    return Math.max(a, Math.min(b, v))
+  }
+
+  /** Spelling and grammar problems of free English text (essays, speaking transcripts). */
+  function proofread(text) {
+    const toks = tokenize(text)
+    const ws = wordsOf(toks)
+    const spell = []
+    if (dict) {
+      ws.forEach((t, i) => {
+        if (t.w.length < 3 || /\d/.test(t.w) || dict.has(t.w) || canon.has(t.w) || (t.cap && i > 0))
+          return
+        const sug = suggest(t.w, [])
+        spell.push({ word: t.raw, s: t.s, e: t.e, fix: sug[0] || '' })
+      })
+    }
+    const gram = grammar(toks, ws).concat(patterns(text, toks).filter(x => x.kind === 'grammar'))
+    return { words: ws.length, spell, grammar: gram }
+  }
+
+  return { tokenize, stem, setMacros, setDict, hasDict, setSpelling, parseKey, check, grade, proofread, spans, expandRef, flat, forms, ppOf, pastOf, ingOf, third, distance, suggest }
 })

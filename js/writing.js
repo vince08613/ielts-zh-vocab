@@ -263,6 +263,13 @@
   function reviewHtml(e) {
     const p = promptById(e.pid)
     const r = CHECK.analyze(e.text, { task: e.task, prompt: p ? p.prompt : '', min: p ? minOf(p) : 0, synonyms: K.synIndex().byKey, spelling: SK.spelling })
+    const proof = V.translateCheck.hasDict() ? V.translateCheck.proofread(e.text) : null
+    if (!proof)
+      V.loadDict().then(ok => ok && view === 'review' && renderBody())
+    const est = CHECK.estimate(r, e.text, e.task, proof)
+    const samples = est.samples.map(s => `<li><del lang="en">${esc(s.before)}</del><b lang="en">${esc(s.after)}</b></li>`).join('')
+    const spellList = proof && proof.spell.length ? `<h3 class="section-title">拼写</h3><div class="chips">${proof.spell.slice(0, 12).map(s => `<span class="chip c-miss" lang="en">${esc(s.word)}${s.fix ? ` → ${esc(s.fix)}` : ''}</span>`).join('')}</div>` : ''
+    const gramList = proof && proof.grammar.length ? `<h3 class="section-title">语法错误</h3><ul class="w-pats">${proof.grammar.slice(0, 8).map(g => `<li><span class="tag bad">语法</span><div><span lang="en">${esc(e.text.slice(g.s, g.e))}</span><span>${esc(g.msg)}</span>${g.fix ? `<span class="muted" lang="en">${esc(g.fix)}</span>` : ''}</div></li>`).join('')}</ul>` : ''
     const checks = r.checks.map(c => `<li class="${c.ok ? 'ok' : 'warn'}">${icon(c.ok ? 'circle-check' : 'triangle-alert')}<div><b>${esc(c.label)}</b>${!c.ok && c.detail ? `<span class="muted">${esc(c.detail)}</span>` : ''}</div></li>`).join('')
     const patterns = r.patterns.map(x => `<li><span class="tag ${x.kind === 'grammar' ? 'bad' : 'warn'}">${KIND_NAME[x.kind] || x.kind}</span><div><span class="chips">${x.hits.map(h => `<span class="chip" lang="en">${esc(h)}</span>`).join('')}</span><span>${esc(x.why)}</span><span class="muted">${esc(x.fix)}</span></div></li>`).join('')
     const repeats = r.repeats.slice(0, 8).map(x => `<li><b lang="en">${esc(x.word)}</b><span class="muted">×${x.count}${x.topic ? '（题目里的词）' : ''}</span>${x.suggest.length || x.book.length ? `<span class="chips">${[...new Set([...x.book, ...x.suggest])].slice(0, 6).map(s => `<span class="chip" lang="en">${esc(s)}</span>`).join('')}</span>` : ''}</li>`).join('')
@@ -277,18 +284,21 @@
         ${p && p.ho && V.handouts.firstEssay(p.id) ? `<button type="button" class="btn ghost" data-act="p-essay" data-id="${V.handouts.firstEssay(p.id)}">${icon('book-open')}<span>对照范文</span></button>` : ''}
         ${p ? `<button type="button" class="btn" data-act="w-rewrite" data-id="${e.id}">${icon('pencil-line')}<span>改写一版</span></button>` : ''}</div>
       ${p ? `<div class="w-prompt panel"><p lang="en">${esc(p.prompt)}</p>${p.task === 1 ? chartHtml(p) : ''}</div>` : ''}
+      ${V.bandHtml(est, { title: e.task === 't1' ? '小作文四项估分' : e.task === 't2' ? '大作文四项估分' : '书信四项估分' })}
+      ${samples ? `<h3 class="section-title">句子优化示范</h3><ul class="sc-samples">${samples}</ul>` : ''}
       <div class="w-cols">
         <div class="panel w-essay" lang="en">${paras}</div>
         <div class="w-side">
           <h3 class="section-title">自动检查</h3><ul class="w-checks">${checks}</ul>
           <div class="w-stats"><span>段落 <b>${r.paragraphs}</b></span><span>句子 <b>${r.sentences}</b></span><span>平均句长 <b>${r.avgLen}</b></span><span>最长 <b>${r.longest}</b> 词</span></div>
+          ${spellList}${gramList}
           ${patterns ? `<h3 class="section-title">需要检查的写法</h3><ul class="w-pats">${patterns}</ul>` : ''}
           ${repeats ? `<h3 class="section-title">重复较多的词</h3><ul class="w-reps">${repeats}</ul>` : ''}
           ${linkers ? `<h3 class="section-title">用到的连接词</h3><div class="chips">${linkers}</div>` : ''}
         </div></div>
       <h3 class="section-title">按评分标准自查</h3><div class="w-crits">${crit}</div>
       ${hint ? `<h3 class="section-title">思路参考</h3><div class="panel w-hint">${hint}</div>` : ''}
-      <p class="sk-note">${icon('info')}<span>自动检查只能发现字数、结构和常见错误，不能代替考官评分，也不估分。</span></p></div>`
+      <p class="sk-note">${icon('info')}<span>四项分数是离线估计：根据字数、结构、连接词、词汇多样性、拼写和常见语法错误推算，看不出论证质量和用词是否贴切，可能和考官评分相差 1 分左右。</span></p></div>`
   }
 
   /* ---------- 100 sentences: js/sent-drill.js ---------- */
@@ -440,6 +450,8 @@
         return open(e.pid)
       }
     }
+    if (name.startsWith('bt-'))
+      return V.bookTrain.act(name, el)
     if (tab === 'wv' && V.wvDrill && (name.startsWith('wv-') || name.startsWith('s-')))
       return V.wvDrill.act(name, el, body)
     if (name.startsWith('s-'))

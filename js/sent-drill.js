@@ -242,8 +242,10 @@
       const targets = (res.targets || []).length ? `<div class="tc-keys tc-targets"><span class="label">语料</span>${res.targets.map(t => `<span class="chip ${t.ok ? 'c-ok' : 'c-miss'}">${t.ok ? icon('check') : ''}<span lang="en">${esc(t.en)}</span><span class="muted">${esc(t.zh)}</span></span>`).join('')}</div>` : ''
       const tOk = (res.targets || []).filter(t => t.ok).length
       const score = res.keysTotal ? `要点 ${res.keysOk} / ${res.keysTotal}` : (res.targets || []).length ? `语料 ${tOk} / ${res.targets.length}` : ''
+      const g = res.overridden ? null : TC.grade(res)
       return `<div class="tc-result ${res.verdict}">
         <div class="tc-verdict">${icon(ic)}<b>${label}</b>${res.overridden ? '<span class="muted">已按你的判断记为正确</span>' : score ? `<span class="muted">${score}</span>` : ''}</div>
+        ${g ? V.gradeHtml(g) : ''}
         <div class="tc-ans" lang="en">${markedAnswer(res)}</div>
         ${keys}${targets}
         ${miss.length ? `<p class="tc-line"><span class="label">漏译</span><span>${miss.map(esc).join('、')}</span></p>` : ''}
@@ -253,7 +255,8 @@
         ${res.noDict ? '<p class="tc-line muted"><span class="label">拼写</span><span>拼写词典还在下载，这次没有检查拼写</span></p>' : ''}
       </div>
       <div class="s-ref">
-        <div class="sd-fb-row"><span class="label">参考</span><span lang="en" class="tc-refline">${refHtml(res)}</span></div>
+        ${g && g.fixed ? `<div class="sd-fb-row"><span class="label">改正你的句子</span><span lang="en" class="tc-fixed">${esc(g.fixed)}</span></div>` : ''}
+        <div class="sd-fb-row"><span class="label">推荐表达</span><span lang="en" class="tc-refline">${refHtml(res)}</span></div>
         ${res.ref !== s.book ? `<div class="sd-fb-row"><span class="label">原书</span><span lang="en">${esc(s.book)}</span></div>` : ''}
         ${s.alt && res.ref !== s.alt ? `<div class="sd-fb-row"><span class="label">也可以</span><span lang="en">${esc(s.alt)}</span></div>` : ''}
         ${s.orig ? `<div class="sd-fb-row"><span class="label">勘误</span><span><s lang="en">${esc(s.orig)}</s><span class="muted"> ${esc(s.why)}</span></span></div>` : ''}

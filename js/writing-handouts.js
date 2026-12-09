@@ -176,12 +176,14 @@
           <button type="button" class="btn ghost" data-act="p-quit">${icon('x')}<span>结束</span></button></div>
         <div class="sd-q panel"><p class="gd-prompt" lang="en">${esc(d.q)}</p>
           <input id="p-answer" class="text-input gd-input wide" type="text" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${esc(run.typed)}"${res ? ' readonly' : ''} placeholder="${/____/.test(d.q) ? '填空格里的词' : '写出答案'}">
-        ${res ? `<div class="sd-fb ${res.ok ? 'is-right' : 'is-wrong'}"><div class="sd-fb-row"><b>${res.ok ? '正确' : '不对'}</b></div>
+        ${res ? `<div class="sd-fb ${res.ok ? 'is-right' : 'is-wrong'}"><div class="sd-fb-row"><b>${res.ok ? '正确' : '不对'}</b><span class="tag ${res.ok ? 'ok' : 'bad'}">本题 ${res.ok ? 1 : 0} / 1 分</span></div>
+            ${res.ok ? '' : `<div class="sd-fb-row"><span class="label">你的答案</span><del lang="en">${esc(run.typed)}</del></div>`}
             <div class="sd-fb-row"><span class="label">${res.ok && d.a.length > 1 ? '也可以' : '答案'}</span><span lang="en">${esc(d.a.slice(0, 4).join(' / '))}</span></div></div>` : ''}
           <div class="sk-actions"><span class="spacer"></span>${res ? `<button type="button" class="btn primary" data-act="p-next">${icon('arrow-right')}<span>下一题</span></button>` : `<button type="button" class="btn primary" data-act="p-check">${icon('send')}<span>提交</span></button>`}</div></div></div>`
     }
     const st = stats()[h.id] || {}
-    const done = run && run.hid === h.id && run.pos >= run.list.length ? `<div class="panel sd-sum-box"><div class="sd-sum-score"><b>${run.ok}</b><span>/ ${run.list.filter(d => !d.retry).length}</span></div><div><b>本组完成</b><div class="muted">第一次就答对 ${run.ok} 题</div></div></div>` : ''
+    const firstN = run ? run.list.filter(d => !d.retry).length : 0
+    const done = run && run.hid === h.id && run.pos >= run.list.length ? `<div class="panel sd-sum-box"><div class="sd-sum-score"><b>${V.roundScore(run.ok, firstN)}</b><span>/ 10</span></div><div><b>本组得分 ${V.roundScore(run.ok, firstN)} 分</b><div class="muted">第一次就答对 ${run.ok} / ${firstN} 题，答错的已在 4 题后再出一次</div></div></div>` : ''
     const cats = Object.entries(h.drillCats).map(([k, name]) => {
       const n = h.drills.filter(d => d.cat === k).length
       const s = st[k]

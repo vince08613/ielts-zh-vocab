@@ -277,5 +277,137 @@
     return res
   }
 
-  return { analyze, countWords, sentences, paragraphs, LINKERS, SUGGEST }
+  /* ---------- offline band estimate and sentence polishing ---------- */
+
+  // Replacements that are safe in most academic sentences: [pattern, replacement].
+  const POLISH = [
+    [/\b(?:a lot of|lots of)\b/gi, 'a large number of'],
+    [/\bkids\b/gi, 'children'], [/\bkid\b/gi, 'child'], [/\bstuff\b/gi, 'things'],
+    [/\bvery important\b/gi, 'crucial'], [/\bvery big\b/gi, 'enormous'], [/\bvery good\b/gi, 'excellent'],
+    [/\bvery bad\b/gi, 'harmful'], [/\bvery hard\b/gi, 'extremely difficult'], [/\bvery small\b/gi, 'tiny'],
+    [/\bmore and more\b/gi, 'an increasing number of'], [/\bin my opinion,?\s+i (?:think|believe)\b/gi, 'In my opinion,'],
+    [/\baccording to my (opinion|view)\b/gi, 'In my $1'], [/\bdiscuss(es|ed|ing)? about\b/gi, 'discuss$1'],
+    [/\bpeople is\b/gi, 'people are'], [/\b(?:many|several) (information|advice|equipment|knowledge|furniture)s?\b/gi, 'much $1'],
+    [/\b(informations|advices|equipments|knowledges|furnitures)\b/gi, m => m.slice(0, -1)],
+    [/\bthe society\b/gi, 'society'], [/\b(?:really|totally|super) /gi, ''], [/\band so on\b|\betc\.?/gi, 'and similar examples'],
+    [/\bdon't\b/gi, 'do not'], [/\bcan't\b/gi, 'cannot'], [/\bwon't\b/gi, 'will not'], [/\bdoesn't\b/gi, 'does not'],
+    [/\bisn't\b/gi, 'is not'], [/\baren't\b/gi, 'are not'], [/\bit's\b/gi, 'it is'], [/\bthere's\b/gi, 'there is'],
+    [/\b(can|could|should|must|may|might|will|would) to (?=[a-z])/gi, '$1 '],
+    [/\bgood\b/gi, 'beneficial'], [/\bbad\b/gi, 'harmful'], [/\bthink\b/gi, 'believe'], [/\bget\b/gi, 'obtain'],
+  ]
+  const keepCase = (orig, rep) => (/^[A-Z]/.test(orig) && rep ? rep[0].toUpperCase() + rep.slice(1) : rep)
+
+  /** One sentence with spelling fixes (fixes: [{ word, fix }]) and safe wording upgrades. */
+  function polish(sentence, fixes = []) {
+    let out = clean(sentence)
+    for (const f of fixes) {
+      if (f.fix)
+        out = out.replace(new RegExp(`\\b${escapeRe(f.word)}\\b`, 'g'), m => keepCase(m, f.fix))
+    }
+    for (const [re, rep] of POLISH)
+      out = out.replace(re, (...m) => keepCase(m[0], typeof rep === 'function' ? rep(m[0]) : rep.replace(/\$(\d)/g, (_, i) => (typeof m[i] === 'string' ? m[i] : ''))))
+    out = out.replace(/\s{2,}/g, ' ').replace(/\s+([,.;!?])/g, '$1').trim()
+    if (out && /^[a-z]/.test(out))
+      out = out[0].toUpperCase() + out.slice(1)
+    return out
+  }
+
+  // Clauses that make a sentence complex.
+  const COMPLEX = /\b(?:which|who|whom|whose|although|though|because|since|whereas|while|unless|if|when|whether|so that|in order to|not only|despite|rather than)\b/i
+  const ADVANCED = /\b(?:\w{10,}|significant\w*|substantial\w*|crucial|detrimental|inevitabl\w*|consequen\w*|alleviat\w*|exacerbat\w*|mitigat\w*|foster\w*|facilitat\w*|implement\w*|sustainab\w*|prioriti[sz]\w*|undermin\w*|enhanc\w*|incentiv\w*|compelling|considerabl\w*)\b/gi
+  const half = v => Math.round(v * 2) / 2
+  const band = v => Math.max(3, Math.min(8, Math.round(v)))
+
+  /**
+   * Offline four-criterion estimate for an essay. res: analyze(); proof: optional
+   * translateCheck.proofread() result ({ spell: [], grammar: [] }).
+   */
+  function estimate(res, text, task = 't2', proof = null) {
+    const sents = sentences(text)
+    const n = Math.max(1, res.words)
+    const per100 = x => (x / n) * 100
+    const spellN = proof ? proof.spell.length : 0
+    const gramN = (proof ? proof.grammar.length : 0) + res.patterns.filter(p => p.kind === 'grammar').reduce((a, p) => a + p.count, 0)
+    const regN = res.patterns.filter(p => p.kind === 'register' || p.kind === 'style').length
+    const fns = new Set(res.linkers.map(l => l.fn)).size
+    const complex = sents.filter(s => COMPLEX.test(s)).length / Math.max(1, sents.length)
+    const advanced = new Set((clean(text).match(ADVANCED) || []).map(w => w.toLowerCase())).size
+    const failed = label => res.checks.some(c => !c.ok && c.label.includes(label))
+
+    // Task response / achievement.
+    const tr = { why: [], v: 6.5 }
+    if (res.words < res.min * 0.8) { tr.v -= 1.5; tr.why.push(`字数 ${res.words}，明显不足 ${res.min}`) }
+    else if (res.short) { tr.v -= 0.75; tr.why.push(`字数 ${res.words}，少于 ${res.min}`) }
+    if (task === 't2') {
+      if (failed('立场')) { tr.v -= 1; tr.why.push('开头或结尾没有明确立场') }
+      else tr.why.push('立场前后一致')
+      if (failed('段落')) { tr.v -= 0.5; tr.why.push(`只有 ${res.paragraphs} 段`) }
+    }
+    if (task === 't1') {
+      if (failed('概述')) { tr.v = Math.min(tr.v, 5); tr.why.push('没有总体概述，任务完成度通常不超过 5') }
+      if (failed('数据')) { tr.v -= 0.5; tr.why.push('数据引用太少') }
+    }
+    if (task.startsWith('letter') && res.checks.some(c => !c.ok && /称呼|结尾/.test(c.label))) { tr.v -= 0.5; tr.why.push('书信格式不完整') }
+    if (res.words >= res.min * 1.1 && !tr.why.some(w => /不足|少于|没有/.test(w))) tr.v += 0.5
+
+    // Coherence and cohesion.
+    const cc = { why: [], v: 6 }
+    if (fns >= 5) { cc.v += 1; cc.why.push(`连接手段覆盖 ${fns} 类`) }
+    else if (fns >= 3) { cc.v += 0.5; cc.why.push(`连接手段 ${fns} 类`) }
+    else { cc.v -= 0.5; cc.why.push(`连接手段只有 ${fns} 类`) }
+    if (res.overused.length) { cc.v -= 0.5; cc.why.push(`${res.overused.map(l => l.word).join('、')} 重复使用`) }
+    if (sents.length && res.openers / sents.length > 0.6) { cc.v -= 0.5; cc.why.push('大多数句子以连接词开头') }
+    if (res.paragraphs <= 1 && res.words > 120) { cc.v = Math.min(cc.v, 5); cc.why.push('没有分段') }
+    // Too little text to show control of organisation or vocabulary.
+    if (res.words < res.min * 0.6) {
+      cc.v = Math.min(cc.v, 5)
+      cc.why.push('篇幅太短，看不出完整的段落组织')
+    }
+
+    // Lexical resource.
+    const lr = { why: [], v: res.unique >= 58 ? 7 : res.unique >= 50 ? 6.5 : res.unique >= 44 ? 6 : res.unique >= 38 ? 5.5 : 5 }
+    lr.why.push(`词汇多样性 ${res.unique}%`)
+    if (advanced >= 8) { lr.v += 0.5; lr.why.push(`较高级词汇 ${advanced} 个`) }
+    else if (advanced < 3) { lr.v -= 0.5; lr.why.push(`较高级词汇只有 ${advanced} 个`) }
+    const reps = res.repeats.filter(r => !r.topic).length
+    if (reps) { lr.v -= Math.min(1, 0.25 * reps); lr.why.push(`${reps} 个词重复较多`) }
+    if (regN) { lr.v -= Math.min(1, 0.4 * regN); lr.why.push('有口语化或套话表达') }
+    if (per100(spellN) > 2) { lr.v -= 1; lr.why.push(`拼写错误 ${spellN} 处`) }
+    else if (spellN) { lr.v -= 0.5; lr.why.push(`拼写错误 ${spellN} 处`) }
+    if (res.words < res.min * 0.6)
+      lr.v = Math.min(lr.v, 5.5)
+
+    // Grammatical range and accuracy.
+    const e100 = per100(gramN)
+    const gr = { why: [], v: e100 === 0 ? 7 : e100 < 1 ? 6.5 : e100 < 2 ? 6 : e100 < 3.5 ? 5.5 : 5 }
+    gr.why.push(gramN ? `可识别的语法错误 ${gramN} 处` : '没有发现常见语法错误')
+    if (complex >= 0.45) { gr.v += 0.5; gr.why.push(`复合句占 ${Math.round(complex * 100)}%`) }
+    else if (complex < 0.2) { gr.v -= 0.5; gr.why.push(`复合句只占 ${Math.round(complex * 100)}%`) }
+    if (sents.length >= 4 && res.spread < 4) { gr.v -= 0.25; gr.why.push('句子长短变化少') }
+
+    const TIPS = {
+      TR: task === 't1' ? '第二段写 Overall 概述最明显的两三个特征，主体段每个特征配具体数据。' : '首段和末段都用一句话写清立场；每个主体段只论证一个观点，用“观点 + 解释 + 例子”展开。',
+      CC: '每段第一句点明中心；连接词换着用（however / as a result / for instance），也可以用 this trend、such policies 这类指代衔接。',
+      LR: '把重复的普通词换成更准确的词（important → crucial，good → beneficial），并使用题目话题的搭配。',
+      GR: '每段至少写一个从句（which / although / if），写完逐句检查主谓一致和时态。',
+    }
+    const criteria = [
+      { key: 'TR', name: task === 't2' ? '任务回应 TR' : '任务完成 TA', band: band(tr.v), why: tr.why, tip: TIPS.TR },
+      { key: 'CC', name: '连贯衔接 CC', band: band(cc.v), why: cc.why, tip: TIPS.CC },
+      { key: 'LR', name: '词汇丰富 LR', band: band(lr.v), why: lr.why, tip: TIPS.LR },
+      { key: 'GR', name: '语法多样与准确 GRA', band: band(gr.v), why: gr.why, tip: TIPS.GR },
+    ]
+    const overall = half(criteria.reduce((a, c) => a + c.band, 0) / 4 + 0.01)
+    // Sentences worth rewriting: the ones with fixable problems.
+    const fixes = proof ? proof.spell.map(s => ({ word: s.word, fix: s.fix })) : []
+    const samples = []
+    for (const s of sents) {
+      const p = polish(s, fixes)
+      if (p !== clean(s).trim() && samples.length < 3)
+        samples.push({ before: s, after: p })
+    }
+    return { overall, criteria, samples, basis: '依据字数、结构、连接词、词汇多样性、拼写和常见语法错误。' }
+  }
+
+  return { analyze, estimate, polish, countWords, sentences, paragraphs, LINKERS, SUGGEST }
 })

@@ -1,12 +1,13 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v8-mx5xtbdm'
+const CACHE = 'ielts-zh-vocab-v9-mxgcl3ob'
 const ASSETS = [
   './',
   'index.html',
   'css/app.css',
   'css/skills.css',
   'css/study-desk.css',
+  'css/hig.css',
   'js/icons.js',
   'data/vocabulary.js',
   'data/skills.js',
@@ -36,12 +37,14 @@ const ASSETS = [
   'js/train.js',
   'js/train-home.js',
   'js/skill-kit.js',
+  'js/score-ui.js',
   'js/private-store.js',
   'js/sent-drill.js',
   'js/grammar-drill.js',
   'js/writing-handouts.js',
   'js/wv-drill.js',
   'js/syn-drill.js',
+  'js/book-train.js',
   'js/expression-practice.js',
   'js/daily.js',
   'js/today.js',
