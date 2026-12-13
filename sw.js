@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v10-mxm6idq9'
+const CACHE = 'ielts-zh-vocab-v10-mxm72hmg'
 const ASSETS = [
   './',
   'index.html',
