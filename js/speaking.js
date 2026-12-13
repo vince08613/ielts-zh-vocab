@@ -10,19 +10,20 @@
   const K = V.kit
   const base = window.SPEAKING_DATA || { part1: [], part2: [], frames: [], phrases: [], pronunciation: [], criteria: [], fillers: [] }
 
-  const seasons = [base,window.SPEAKING_MAY26,window.SPEAKING_AUT26].filter(Boolean)
-  const S = {...base,part1:seasons.flatMap(s=>s.part1),part2:seasons.flatMap(s=>s.part2)}
+  const seasons = [base,window.SPEAKING_MAY26,window.SPEAKING_AUT26,window.SPEAKING_JAN27].filter(Boolean)
+  const S = {...base,part1:seasons.flatMap(s=>s.part1.map(t=>({...t,q:t.q || t.questions.map(x=>x.q)}))),
+    part2:seasons.flatMap(s=>s.part2.map(c=>({...c,part3:c.part3.map(q=>typeof q==='string'?{q}:q)})))}
   function selected(part) {
     const season = K.get('spk:season','all')
     return S[part].filter(q=>season==='all' || (q.season || 'base')===season)
   }
   function seasonHtml() {
     const season = K.get('spk:season','all')
-    const labels = {all:'全部话题',may26:'2026 年 5–8 月',aut26:'2026 年 9–12 月',base:'基础题库'}
+    const labels = {all:'全部话题',may26:'2026 年 5–8 月',aut26:'2026 年 9–12 月',jan27:window.SPEAKING_JAN27.label,base:'基础题库'}
     return '<div class="sp-season"><label>题季 <select class="text-input" data-sp-season>'+
       Object.entries(labels).map(([k,v])=>'<option value="'+k+'" '+(k===season?'selected':'')+'>'+v+'</option>').join('')+
-      '</select></label><details><summary>题库来源与原文件</summary><p>5–8 月收录自你的口语题库。'+
-      '<a href="data/materials/speaking-may-aug-2026.docx" download>下载 Word 原件</a></p>'+
+      '</select></label><details><summary>题库来源与原文件</summary><p>5–8 月来自你的口语题库。<a href="data/materials/speaking-may-aug-2026.docx" download>下载 Word 原件</a></p>'+
+      '<p>2027 年 1–4 月为模拟练习，题型参照 <a href="https://www.cambridgeenglish.org/exams-and-tests/ielts/test-format/">剑桥英语官方说明</a>，范文档位仅供参考。旧季资料仅供个人练习，未核实再发布许可。</p>'+
       '<p>9–12 月收录 23 个回忆话题，英文练习与追问由本站编写。'+
       '<a href="https://ielts.xdf.cn/202609/15384038.html" target="_blank" rel="noopener">新东方话题清单</a> · '+
       '<a href="https://ezielts.app/ielts-speaking-topics" target="_blank" rel="noopener">本季更多回忆题</a></p></details></div>'
@@ -208,10 +209,12 @@
   /** Four-criterion band estimate, corrections and a rewritten model answer for one take. */
   function feedbackHtml(f, take, part) {
     if (!f) return ''
-    const b = take && V.speakingFeedback.bands ? V.speakingFeedback.bands(take.transcript, part, { secs: take.secs, refined: take.refined || take.revised }) : null
+    const estimate=V.speakingFeedback.bands(take.transcript || '',part,{secs:take.secs})
+    const summary=estimate ? '<b>练习估分 '+estimate.overall.toFixed(1)+'</b><p>'+esc(estimate.basis)+'</p>'+estimate.criteria.map(c=>
+      '<p><b>'+esc(c.name)+' · '+(c.band==null?'无法评估':c.band.toFixed(1))+'</b> '+esc(c.why.join('，'))+'</p>').join('') : '<p>发音无法评估。文本不足 8 词，暂不估分。</p>'
     const fixes = f.corrections.map(c => '<li><del lang="en">' + esc(c.before) + '</del><b lang="en">' + esc(c.after) + '</b><span class="muted">' + esc(c.explanation) + '</span></li>').join('')
     return '<div class="sp-feedback">' +
-      (b ? V.bandHtml(b, { title: '口语四项估分' }) : '') +
+      summary+'<p class="muted">参照 <a href="https://ielts.org/take-a-test/your-results/ielts-scoring-in-detail">IELTS 四项评分维度</a>。转写可能出错，语速和连接词只能粗略反映流利度，词汇与语法规则会漏判或误判。练习分不代表考官成绩。</p>'+
       (fixes ? '<h4 class="section-title">需要改正的说法</h4><ul class="sc-samples">' + fixes + '</ul>' : '') +
       '<details class="sp-checks"><summary>表达检查 · ' + f.score + ' / 4</summary><ul>' + f.checks.map(x => '<li class="' + (x.ok ? 'ok' : 'warn') + '"><b>' + esc(x.label) + '</b> · ' + esc(x.detail) + '</li>').join('') + '</ul></details></div>'
   }
@@ -248,9 +251,9 @@
       <div class="w-stats">${take.typed ? '' : `<span class="${lv === 'warn' ? 'warn' : ''}">时长 <b>${K.clock(take.secs)}</b>${msg ? ` · ${esc(msg)}` : ''}</span>`}
         ${take.transcript ? `<span>${take.typed ? '打字回答' : take.revised ? '人工校正' : take.refined ? '精听转写' : '实时转写'} <b>${take.words}</b> 词</span>${take.wpm ? `<span>约 <b>${take.wpm}</b> 词/分钟</span>` : ''}` : ''}</div>
       ${take.transcript ? `<p class="sp-transcript" lang="en">${esc(take.transcript)}</p>` : ''}
-      ${part!=='pron' ? feedbackHtml(take.feedback, take, part) || '<p class="muted">至少需要五个可识别的英文词才能分析本次表达。</p>' : ''}
+      ${part!=='pron' ? feedbackHtml(take.feedback, take, part) || '<p class="muted">发音无法评估。至少需要五个可识别的英文词才能分析本次表达。</p>' : ''}
       ${take.revised ? '<details><summary>校正前的转写</summary><p lang="en">'+esc(take.machine || '空白')+'</p></details>' : ''}
-      ${part!=='pron' ? '<details class="sp-edit"><summary>校正转写并重新评分</summary><label>我实际说的英文<textarea class="text-area" lang="en">'+esc(take.transcript || '')+'</textarea></label><button type="button" class="btn" data-act="sp-revise" data-id="'+take.id+'" '+(take.processing?'disabled':'')+'>保存并评分</button></details>' : ''}
+      ${part!=='pron' ? '<details class="sp-edit"><summary>校正转写并重新检查</summary><label>我实际说的英文<textarea class="text-area" lang="en">'+esc(take.transcript || '')+'</textarea></label><button type="button" class="btn" data-act="sp-revise" data-id="'+take.id+'" '+(take.processing?'disabled':'')+'>保存并检查</button></details>' : ''}
       ${take.original && take.original !== take.transcript ? `<details><summary>查看实时转写原稿</summary><p lang="en">${esc(take.original)}</p></details>` : ''}
       ${!take.refined && (take.issue || !take.transcript) ? `<p class="muted">${take.timerOnly ? '本次只计时。请检查网站的麦克风权限再录音。' : take.issue ? issueText(take.issue) : '实时转写没有返回文字。'}</p>` : ''}
       ${take.url && !take.refined && !take.revised && V.speakingAsr.supported() ? `<div class="sp-asr"><button type="button" class="btn" data-act="sp-refine" data-id="${take.id}" ${take.processing ? 'disabled' : ''}>${icon('audio-lines')}<span>${take.processing ? '精听转写中' : '用原录音精听转写'}</span></button>
@@ -342,13 +345,17 @@
   /* ---------- Part 2 and 3 ---------- */
 
   function p2List() {
-    return `${seasonHtml()}${optionsHtml()}<ul class="sp-topics">${selected('part2').map(c => `<li><button type="button" class="sp-topic" data-act="sp-p2" data-id="${c.id}">
+    const groups=seasons.flatMap(s=>s.part3Topics || []).filter(t=>['all',t.season].includes(K.get('spk:season','all')))
+    const discussion=groups.length ? '<details class="sp-discussion"><summary>Part 3 专题练习</summary>'+groups.map(t=>
+      '<details><summary>'+esc(t.topic)+'</summary>'+t.questions.map(x=>'<p lang="en">'+esc(x.q)+'</p><details><summary>参考答案</summary><p lang="en">'+esc(x.answer)+'</p></details>').join('')+'</details>').join('')+'</details>' : ''
+    return `${seasonHtml()}${optionsHtml()}${discussion}<ul class="sp-topics">${selected('part2').map(c => `<li><button type="button" class="sp-topic" data-act="sp-p2" data-id="${c.id}">
       <b lang="en">${esc(c.topic)}</b><span class="muted">${esc(c.zh)}${countFor(`p2:${c.id}:`) ? ` · 答过 ${countFor(`p2:${c.id}:`)} 次` : ''}</span></button></li>`).join('')}</ul>
       ${recentHtml('p2:')}`
   }
 
   function cueCard(c) {
-    return `<div class="sp-cue" lang="en"><b>${esc(c.topic)}</b><span>You should say:</span><ul>${c.say.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`
+    return `<div class="sp-cue" lang="en"><b>${esc(c.topic)}</b><span>You should say:</span><ul>${c.say.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>
+      ${c.sampleAnswer ? '<details class="sp-model"><summary>话题词块与 Band 7–8 参考范文</summary><ul>'+c.vocab.map(x=>'<li>'+esc(x.phrase)+' · '+esc(x.zh)+'</li>').join('')+'</ul><p lang="en">'+esc(c.sampleAnswer)+'</p></details>' : ''}`
   }
 
   function optionsHtml() {
@@ -377,7 +384,7 @@
         ${recBlock(`p2:${c.id}:talk`, 'p2', TALK, `Part 2 · ${c.zh}`, true)}
         <div class="sk-actions"><span class="spacer"></span><button type="button" class="btn${takes.get(`p2:${c.id}:talk`) ? ' primary' : ''}" data-act="sp-p3">${icon('arrow-right')}<span>进入 Part 3</span></button></div></div></div>`
     }
-    const rows = c.part3.map((q, i) => `<li class="panel sp-stage">${questionCard(q, `sp-sayp3-${i}`)}${recBlock(`p2:${c.id}:p3:${i}`, 'p3', 0, `Part 3 · ${c.zh}`, false)}</li>`).join('')
+    const rows = c.part3.map((q, i) => `<li class="panel sp-stage">${questionCard(q.q, `sp-sayp3-${i}`)}${recBlock(`p2:${c.id}:p3:${i}`, 'p3', 0, `Part 3 · ${c.zh}`, false)}${q.answer?'<details><summary>Part 3 参考答案</summary><p lang="en">'+esc(q.answer)+'</p></details>':''}</li>`).join('')
     return `<div class="sp-run">${bar}<ul class="sp-p3">${rows}</ul>${critHtml()}
       <p class="sk-note">${icon('lightbulb')}<span>${esc((S.frames[2] || {}).tip || '')}</span></p></div>`
   }
@@ -446,7 +453,7 @@
     if (!list.length)
       return ''
     return `<h3 class="section-title">最近的回答</h3><ul class="sh-list">${list.map(h => `<li class="sh-hist"><span class="muted">${K.date(h.at)}</span><span>${esc(h.label)}</span><b>${K.clock(h.secs)}</b>
-      ${h.words ? `<span class="muted">${h.words} 词${h.wpm ? ` · ${h.wpm} 词/分钟` : ''}</span>` : ''}${h.transcript ? `<span class="sp-hist-text" lang="en">${esc(h.transcript.slice(0, 120))}${h.transcript.length > 120 ? '…' : ''}</span>` : ''}${h.feedback ? '<details><summary>表达练习分 '+h.feedback.score+' / 4</summary>'+feedbackHtml(h.feedback)+'</details>':''}</li>`).join('')}</ul>`
+      ${h.words ? `<span class="muted">${h.words} 词${h.wpm ? ` · ${h.wpm} 词/分钟` : ''}</span>` : ''}${h.transcript ? `<span class="sp-hist-text" lang="en">${esc(h.transcript.slice(0, 120))}${h.transcript.length > 120 ? '…' : ''}</span>` : ''}${h.feedback ? '<details><summary>查看表达反馈</summary>'+feedbackHtml(h.feedback,h,h.key.includes(':p3:')?'p3':h.key.split(':')[0])+'</details>':''}</li>`).join('')}</ul>`
   }
 
   /* ---------- page ---------- */
@@ -515,7 +522,7 @@
     if (['sub','sp-back','sp-next','sp-prev','sp-p1','sp-p2','sp-p3'].includes(name)) cancelPending()
     if (name.startsWith('sp-sayp3-')) {
       const c = S.part2.find(x => x.id === flow.id)
-      return say(c.part3[Number(name.slice(9))])
+      return say(c.part3[Number(name.slice(9))].q)
     }
     switch (name) {
       case 'sub':

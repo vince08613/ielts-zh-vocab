@@ -58,7 +58,15 @@
         const remaining = run.deadline - Date.now()
         if (remaining <= 0) return submit(true)
         el.textContent = '剩余 '+K.clock(Math.ceil(remaining / 1000))
-        el.closest('.cbt-time')?.classList.toggle('is-low', remaining < 600000)
+        const time = el.closest('.cbt-time')
+        time.classList.toggle('is-low', remaining <= 600000)
+        time.classList.toggle('is-critical', remaining <= 300000)
+        const threshold = [1,5,10].find(m => remaining <= m * 60000)
+        if (threshold && threshold < (run.warnedAt || Infinity)) {
+          run.warnedAt = threshold
+          save()
+          V.toast('剩余时间不超过 '+threshold+' 分钟')
+        }
       }
       const tick = setInterval(update,500)
       timer = () => clearInterval(tick)
@@ -276,7 +284,7 @@
   // side with a draggable divider, a question navigator by part, text size and colour options.
   const FONTS = { s: '小', m: '标准', l: '大', xl: '特大' }
   const COLOURS = { std: '黑字白底', dark: '白字黑底', yellow: '黄字黑底' }
-  const prefs = () => Object.assign({ font: 'm', colour: 'std', split: 50 }, K.get('paper:cbt', {}))
+  const prefs = () => Object.assign({ font: 'm', colour: 'std', split: window.innerWidth >= 1280 ? 54 : 52 }, K.get('paper:cbt', {}))
   const setPrefs = patch => K.set('paper:cbt', Object.assign(prefs(), patch))
   const ic = (name, label) => V.icon(name) + (label ? '<span>' + esc(label) + '</span>' : '')
   const iconBtn = (act, name, label, attr = '') => '<button type="button" class="btn cbt-ib" data-paper="' + act + '" title="' + esc(label) + '" aria-label="' + esc(label) + '" ' + attr + '>' + V.icon(name) + '</button>'
@@ -290,14 +298,14 @@
     const cur = current()
     return parts.map((part) => {
       const ns = pool.filter(n => partOf(n) === part)
-      const done = ns.filter(n => (rev ? run.review[n]?.seen || run.review[n]?.second : run.answers[n])).length
+      const done = ns.filter(n => (rev ? run.review[n]?.seen || run.review[n]?.second : run.answers[n]?.trim())).length
       const btns = ns.map((n) => {
         const st = rev ? (run.review[n]?.seen ? ' is-ans is-seen' : run.review[n]?.second ? ' is-ans' : '') + (run.first[n]?.ok === false ? ' is-wrong' : run.first[n]?.ok ? ' is-right' : '')
-          : (run.answers[n] ? ' is-ans' : '') + (run.unsure[n] ? ' is-flag' : '')
-        return '<button type="button" class="cbt-q' + st + '" data-paper="pick" data-n="' + n + '" aria-pressed="' + (run.n === n) + '" aria-label="第 ' + n + ' 题' + (st.includes('is-ans') ? '，已答' : '') + (st.includes('is-flag') ? '，标记复查' : '') + '">' + n + '</button>'
+          : (run.answers[n]?.trim() ? ' is-ans' : '') + (run.unsure[n] ? ' is-flag' : '')
+        return '<button type="button" class="cbt-q' + st + '" data-paper="pick" data-n="' + n + '" aria-pressed="' + (run.n === n) + '" aria-label="第 ' + n + ' 题' + (st.includes('is-ans') ? '，已答' : '，未答') + (st.includes('is-flag') ? '，已标记' : '') + '">' + n + '</button>'
       }).join('')
       const here = cur && partOf(cur.n) === part
-      return '<div class="cbt-grp' + (here ? ' is-here' : '') + '"><span class="cbt-grp-label" data-paper="part" data-first="' + ns[0] + '" role="button" tabindex="0">Part ' + part + '<small>' + done + ' / ' + ns.length + '</small></span><span class="cbt-grp-qs">' + btns + '</span></div>'
+      return '<div class="cbt-grp' + (here ? ' is-here' : '') + '"><button type="button" class="cbt-grp-label" data-paper="part" data-first="' + ns[0] + '">Part ' + part + '<small>' + done + ' / ' + ns.length + '</small></button><span class="cbt-grp-qs">' + btns + '</span></div>'
     }).join('')
   }
   function draw() {
@@ -333,7 +341,7 @@
       (rev && run.queue.length<run.numbers.length && run.queue.length ? button('all',run.showAll?'只看复盘题':'查看全部题目') : '')+
       (q ? questionHtml(q) : '<p>这篇原文还缺题页。</p>')+
       '<div class="sk-actions">'+(pos>0?button('pick','上一题','data-n="'+pool[pos-1]+'"'):'')+
-      (pos<pool.length-1?button('pick','下一题','data-n="'+pool[pos+1]+'"',true):rev?button('home','完成复盘','',true):q?button('finish','交卷','',true):'')+'</div></section></div>'+
+      (pos<pool.length-1?button('pick','下一题','data-n="'+pool[pos+1]+'"'):rev?button('home','完成复盘','',true):'')+'</div></section></div>'+
       '<footer class="cbt-foot">'+(!rev && q ? '<button type="button" class="btn cbt-flag" data-paper="flag" aria-pressed="'+!!run.unsure[run.n]+'">'+ic('bookmark',run.unsure[run.n]?'已标记复查':'标记复查')+'</button>' : '<span></span>')+
       '<nav class="paper-nav cbt-nav" aria-label="题号">'+navHtml(pool,rev)+'</nav>'+
       '<div class="cbt-arrows">'+iconBtn('pick','arrow-left','上一题',pos>0?'data-n="'+pool[pos-1]+'"':'disabled')+iconBtn('pick','arrow-right','下一题',pos<pool.length-1?'data-n="'+pool[pos+1]+'"':'disabled')+'</div></footer></section>'
@@ -437,10 +445,23 @@
     home()
     V.toast('已保存答案表，新作答将按此计分')
   }
-  function submit(expired = false) {
+  function submit(expired = false, confirmed = false) {
     if (run.phase!=='run') return
     const left=run.numbers.filter(n=>!run.answers[n]?.trim()).length
-    if (!expired && left && !confirm('还有 '+left+' 题没答，确定交卷？')) return
+    if (!expired && left && !confirmed) {
+      const dialog=document.createElement('dialog')
+      dialog.className='cbt-confirm'
+      dialog.setAttribute('aria-labelledby','paper-confirm-title')
+      dialog.innerHTML='<form method="dialog"><p id="paper-confirm-title">还有 '+left+' 题没答，确定交卷？</p><button class="btn" autofocus>继续答题</button> <button class="btn primary" value="submit">仍然交卷</button></form>'
+      body.querySelector('.cbt').append(dialog)
+      dialog.onclose=()=>{
+        if (!dialog.isConnected) return
+        dialog.remove()
+        if (dialog.returnValue==='submit') submit(false,true)
+      }
+      dialog.showModal()
+      return
+    }
     pauseClock()
     const next=plan()
     const keys = paper.exam ? {} : keyFor(paper.id)
@@ -551,7 +572,11 @@
     // Keep the navigator in step with the answer without redrawing the input being typed in.
     const nb = body.querySelector('.cbt-nav [data-n="'+run.n+'"]')
     if (nb && run.phase==='run') {
-      nb.classList.toggle('is-ans', !!run.answers[run.n])
+      const answered=!!run.answers[run.n]?.trim()
+      nb.classList.toggle('is-ans', answered)
+      nb.setAttribute('aria-label','第 '+run.n+' 题'+(answered?'，已答':'，未答')+(run.unsure[run.n]?'，已标记':''))
+      const group=nb.closest('.cbt-grp')
+      group.querySelector('small').textContent=group.querySelectorAll('.is-ans').length+' / '+group.querySelectorAll('.cbt-q').length
       nb.classList.toggle('is-flag', !!run.unsure[run.n])
       const fl = body.querySelector('.cbt-flag')
       if (fl && el.matches('[data-unsure]')) draw()
@@ -573,8 +598,18 @@
   }
   function mount(el) {
     wireDivider(el)
-    el.addEventListener('pointerdown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))capture()})
-    el.addEventListener('mousedown',e=>{if(e.target.closest('[data-paper="mark"],[data-paper="evidence"]'))e.preventDefault()})
+    const tools='[data-paper="mark"],[data-paper="note"],[data-paper="evidence"]'
+    el.addEventListener('pointerdown',e=>{if(e.target.closest(tools))capture(); else selection=null})
+    el.addEventListener('mousedown',e=>{if(e.target.closest(tools))e.preventDefault()})
+    const fitKeyboard=()=>{
+      const desk=el.querySelector('.cbt'), viewport=window.visualViewport
+      if (!desk || !viewport || viewport.scale!==1) return
+      desk.style.bottom=Math.max(0,innerHeight-viewport.height-viewport.offsetTop)+'px'
+      const field=document.activeElement
+      if (desk.contains(field) && field.matches('textarea,input:not([type=checkbox])')) field.scrollIntoView({block:'nearest'})
+    }
+    window.visualViewport?.addEventListener('resize',fitKeyboard)
+    el.addEventListener('focusin',fitKeyboard)
     el.addEventListener('click',e=>{const btn=e.target.closest('[data-paper]');if(btn && active)action(btn)})
     el.addEventListener('input',onInput)
     el.addEventListener('change',async e=>{

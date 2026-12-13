@@ -1,33 +1,20 @@
 /* Observable practice checks for an English response. Each point has a visible reason. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory()
-  else root.VocabApp.speakingFeedback = factory()
-})(typeof self === 'undefined' ? this : self, () => {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./lang-check.js'))
+  else root.VocabApp.speakingFeedback = factory(root.VocabApp.langCheck)
+})(typeof self === 'undefined' ? this : self, language => {
   'use strict'
-  const corrections = [
-    [/\b(he|she|it) don't\b/gi, "$1 doesn't", '一般现在时的第三人称单数用 doesn’t。'],
-    [/\b(I|we|you|they) has\b/gi, '$1 have', '主语和 have 要一致。'],
-    [/\b(he|she|it) have been\b/gi, '$1 has been', '现在完成时的助动词随主语变化。'],
-    [/\bdid(n't| not)? (went|saw|took|bought|made|ate)\b/gi,
-      (_, neg, verb) => 'did'+(neg || '')+' '+({went:'go',saw:'see',took:'take',bought:'buy',made:'make',ate:'eat'})[verb.toLowerCase()],
-      'did 已经表示过去，后面的动词用原形。'],
-    [/\b(can|could|should|must|will|would|may|might) to ([a-z]+)\b/gi, '$1 $2', '情态动词后直接接动词原形。'],
-    [/\b(many|several|a few) informations\b/gi, 'some information', 'information 是不可数名词。要数条数，可以说 several pieces of information。'],
-    [/\bmore better\b/gi, 'better', 'better 已经是比较级。'],
-    [/\bdiscuss about (the|my|our|this|that)\b/gi, 'discuss $1', 'discuss 直接接讨论的对象。'],
-    [/\b(I|you|we|they) am agree\b/gi, '$1 agree', 'agree 本身是动词。'],
-    [/\b(he|she) is agree\b/gi, '$1 agrees', '用动词 agrees 表达赞同。'],
-  ]
+  function corrections(text) {
+    return language.check(text.replace(/’/g,"'"), {scene:'speaking'}).findings.map(f=>({
+      before:text.slice(f.start,f.end),after:f.suggestion,explanation:f.categoryZh+'：'+f.explanation,
+      start:f.start,end:f.end,type:f.type
+    }))
+  }
   function motionScore(text, part) {
     const clean = String(text || '').replace(/’/g, "'").trim()
     const words = clean.match(/[a-z]+(?:'[a-z]+)?/gi) || []
     if (words.length < 5 || part === 'pron') return null
-    const found = []
-    for (const [pattern, replacement, explanation] of corrections) {
-      for (const match of clean.matchAll(pattern)) {
-        found.push({before:match[0], after:match[0].replace(pattern, replacement), explanation})
-      }
-    }
+    const found = corrections(text)
     const distinct = new Set(words.map(w=>w.toLowerCase())).size
     const detail = /\b(for (example|instance)|such as|last (week|year|month|summer)|yesterday|when I|in my|at my|on (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday))\b/i.exec(clean)
     const link = /\b(because|although|since|so that|which means|that is why|as a result|but|whereas|instead|so I|then I)\b/i.exec(clean)
@@ -57,7 +44,7 @@
   const count = (re, s) => (s.match(re) || []).length
 
   /**
-   * text: transcript; part: p1 | p2 | p3; opts: { secs, refined, grammar: extra grammar issues }.
+   * secs: duration of the recorded answer, when available.
    * Returns { overall, criteria, basis, rewrite, corrections } or null when there is too little speech.
    */
   function bands(text, part, opts = {}) {
@@ -75,10 +62,8 @@
     const rich = new Set((clean.toLowerCase().match(RICH) || [])).size
     const idioms = new Set((clean.toLowerCase().match(IDIOM) || [])).size
     const basic = count(BASIC, clean)
-    const found = []
-    for (const [pattern, replacement, explanation] of corrections)
-      for (const m of clean.matchAll(pattern)) found.push({ before: m[0], after: m[0].replace(pattern, replacement), explanation })
-    const errs = found.length + (opts.grammar || 0)
+    const found = corrections(text)
+    const errs = found.filter(f=>f.type!=='spelling').length
     const errRate = (errs / n) * 100
     const sents = clean.split(/[.!?]+/).filter(s => s.trim().split(' ').length > 2)
     const complex = count(COMPLEX, clean) / Math.max(1, sents.length || n / 15)
@@ -114,29 +99,24 @@
     else { gr.v -= 0.5; gr.why.push('几乎都是简单句') }
     if (/\b(?:was|were|did|went|had|used to)\b/i.test(clean) && /\b(?:will|going to|would|have been|has been)\b/i.test(clean)) { gr.v += 0.25; gr.why.push('用到多种时态') }
 
-    // Pronunciation cannot be measured from text: a rough estimate from how smoothly the speech was recognised.
-    const pr = { why: ['只能粗估：依据录音被识别成连贯英文的程度和语速，听不出音准和语调'], v: (fc.v + lr.v + gr.v) / 3 }
-    if (wpm && wpm < 60) { pr.v -= 0.5; pr.why.push('识别出的词很少，可能有说得不清楚的地方') }
-    if (!opts.refined) pr.why.push('先用“精听转写”再估分会更准')
-    pr.v = Math.min(pr.v, 7)
 
     const longer = part === 'p2' ? 'Part 2 说满 2 分钟' : part === 'p3' ? 'Part 3 每题 40 秒以上' : 'Part 1 每题 3 到 4 句'
     const criteria = [
-      { key: 'FC', name: '流利连贯 FC', band: band(fc.v), why: fc.why, tip: fillRate > 3 ? '想不出词时用 well / let me think 代替 um；先说观点，再用 because 和 for example 展开。' : n < want ? '回答再长一点：观点 + 原因 + 例子，' + longer + '。' : '保持语速，用 on the other hand / that is why 让观点之间有层次。' },
+      { key: 'FC', name: '流利连贯 FC', band: wpm ? band(fc.v) : null, why: fc.why, tip: fillRate > 3 ? '想不出词时用 well / let me think 代替 um；先说观点，再用 because 和 for example 展开。' : n < want ? '回答再长一点：观点 + 原因 + 例子，' + longer + '。' : '保持语速，用 on the other hand / that is why 让观点之间有层次。' },
       { key: 'LR', name: '词汇丰富 LR', band: band(lr.v), why: lr.why, tip: basic / n > 0.06 ? '把 good / very / thing 换成更具体的词：fantastic、incredibly、aspect。' : '每个回答准备 1 到 2 个话题词组和一个地道表达（to be honest、it depends）。' },
       { key: 'GRA', name: '语法多样与准确 GRA', band: band(gr.v), why: gr.why, tip: errs ? '先改下面标出的错误，再练习用 which / if / although 把两个短句连成一句。' : '多用条件句和定语从句，例如 If I had more time, I would ...' },
-      { key: 'P', name: '发音 P（粗估）', band: band(pr.v), why: pr.why, tip: '回听录音：重读每句的关键词，-ed 和 -s 结尾读清楚，句末语调自然下降。' },
+      { key:'P', name:'发音 P', band:null, why:['无法评估。转写不包含音素、重音和语调。'], tip:'回听录音，检查重音和语调。' },
     ]
-    const avg = criteria.reduce((a, c) => a + c.band, 0) / 4
+    const assessed=criteria.filter(c=>Number.isFinite(c.band))
+    const avg=assessed.reduce((a,c)=>a+c.band,0)/assessed.length
     // IELTS rounds the average to the nearest half band (.25 up to .5, .75 up to the next band).
     const overall = Math.floor(avg) + (avg % 1 >= 0.75 ? 1 : avg % 1 >= 0.25 ? 0.5 : 0)
     let rewrite = clean
-    for (const c of found) rewrite = rewrite.replace(c.before, c.after)
     for (const [re, rep] of POLISH) rewrite = rewrite.replace(re, rep)
     rewrite = rewrite.replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/,\s*,/g, ',').replace(/(^|[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase()).trim()
     if (links <= 1)
       rewrite += part === 'p1' ? ' That is mainly because ...（补一句原因）' : ' For example, ...（补一个具体例子）'
-    return { overall, criteria, corrections: found, rewrite: rewrite !== clean ? rewrite : '', basis: '依据转写文本和录音时长。' }
+    return { overall, criteria, corrections:found, rewrite:rewrite!==clean?rewrite:'', basis:'仅按 '+assessed.map(c=>c.key).join('、')+' 等权平均，四舍五入至半分。未评项不计入。' }
   }
 
   return { evaluate:motionScore, bands }

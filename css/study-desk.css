@@ -4,7 +4,7 @@
   --desk-rule: #d5d7cf;
   --desk-ink: #172e45;
   --desk-link: #234d76;
-  --desk-blue: #173851;
+  --desk-blue: var(--ink);
   --desk-gold: #ffdb72;
 }
 @media (prefers-color-scheme: dark) {
@@ -13,7 +13,7 @@
     --desk-rule: #364349;
     --desk-ink: #e4edf3;
     --desk-link: #afd9fc;
-    --desk-blue: #193449;
+    --desk-blue: var(--ink);
   }
 }
 body:has(.study-desk):has(#view-today:not([hidden])),
@@ -38,12 +38,11 @@ body:has(#view-reading:not([hidden]) .paper-library) { background-color: var(--d
 }
 .desk-feature::before, .paper-mast::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .32;
-  background-image: linear-gradient(90deg, #64849a 1px, transparent 1px), linear-gradient(#64849a 1px, transparent 1px);
-  background-size: 24px 24px; mask-image: linear-gradient(105deg, transparent 20%, #000);
+  background: transparent;
 }
 .desk-feature::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
-  background: radial-gradient(220px circle at var(--pointer-x, 70%) var(--pointer-y, 50%), rgb(187 213 230 / 9%), transparent);
+  background: transparent;
 }
 .desk-feature-copy { align-self: center; }
 .desk-next-label { display: inline-flex; align-items: center; gap: 8px; color: var(--desk-gold); font-weight: 650; font-size: 13px; }

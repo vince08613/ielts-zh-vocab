@@ -1,6 +1,6 @@
 /* Offline cache. Network first so updates show up immediately; cache when offline.
    Bump CACHE when the asset list changes. */
-const CACHE = 'ielts-zh-vocab-v9-mxgcl3ob'
+const CACHE = 'ielts-zh-vocab-v10-mxm6idq9'
 const ASSETS = [
   './',
   'index.html',
@@ -21,6 +21,10 @@ const ASSETS = [
   'js/judge.js',
   'js/core.js',
   'js/answers.js',
+  'data/chinglish-bank.js',
+  'js/lang-check.js',
+  'data/translate-100-variants.js',
+  'data/speaking-jan27.js',
   'js/translate-check.js',
   'js/grammar-gen.js',
   'js/bank-store.js',

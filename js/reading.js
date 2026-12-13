@@ -226,12 +226,12 @@
       done.textContent = answered(t).done
   }
 
-  function submit() {
+  function submit(automatic = false) {
     const t = test()
     if (!t)
       return
     const c = answered(t)
-    if (c.done < c.total && !window.confirm(`还有 ${c.total - c.done} 题没答，确定交卷？没把握也要猜一个，空着一定不得分。`))
+    if (!automatic && c.done < c.total && !window.confirm(`还有 ${c.total - c.done} 题没答，确定交卷？没把握也要猜一个，空着一定不得分。`))
       return
     const marks = {}
     let score = 0
@@ -431,7 +431,18 @@
     if (view === 'run') {
       body.innerHTML = runHtml(t)
       const clock = body.querySelector('#rd-clock')
-      stopTick = K.ticker(clock, t.started, Number(clock.dataset.limit))
+      const limit = Number(clock.dataset.limit)
+      let submissionScheduled = false
+      stopTick = K.ticker(clock, t.started, limit, (used) => {
+        if (limit > 0 && used >= limit && !submissionScheduled) {
+          submissionScheduled = true
+          setTimeout(() => {
+            const current = test()
+            if (view === 'run' && current && current.started === t.started && current.ids.join() === t.ids.join())
+              submit(true)
+          }, 0)
+        }
+      })
     }
     else if (view === 'result') {
       body.innerHTML = resultHtml(r)

@@ -59,6 +59,7 @@
   const VERDICT = { right: ['正确', 'circle-check'], close: ['基本正确', 'circle-check'], wrong: ['有错误', 'circle-x'] }
 
   // The 100 sentences. Another source (the 写作词汇 handbook) passes its own items and keys.
+  const variants = new Map(V.translate100Variants.items.map(row=>[row.id,row]))
   const HUNDRED = {
     statsKey: 'sentstats',
     acceptKey: 'sentaccept',
@@ -69,7 +70,7 @@
       refs: (KEYS.refs && KEYS.refs[s.no] ? KEYS.refs[s.no] : [s.book]).concat(s.alt ? [s.alt] : []),
       keys: KEYS.keys[s.no] || [],
       traps: (KEYS.traps[s.no] || []).map(t => (Array.isArray(t) ? t : [t, s.why || '原书这里有错误，对照参考译文。'])),
-      accepted: acc,
+      accepted: acc.concat(variants.get(s.no)?.acceptableVariants || []),
     }),
     hintKeys: s => (KEYS.keys[s.no] || []).map(k => TC.parseKey(k)).filter(k => !k.opt).map(k => k.zh),
     label: s => s.no,
@@ -230,6 +231,7 @@
     }
 
     function resultHtml(s, res) {
+      const extra = src.statsKey === HUNDRED.statsKey && variants.get(s.no)
       const [label, ic] = VERDICT[res.verdict]
       const by = k => res.issues.filter(x => x.kind === k)
       const spell = by('spell').map(x => `<li><span class="tag bad">拼写</span><div><b lang="en">${esc(x.word)}</b>${x.fix ? `<span class="muted">可能是：<span lang="en">${esc(x.fix)}</span></span>` : '<span class="muted">词典里没有这个词</span>'}</div></li>`)
@@ -245,7 +247,7 @@
       const g = res.overridden ? null : TC.grade(res)
       return `<div class="tc-result ${res.verdict}">
         <div class="tc-verdict">${icon(ic)}<b>${label}</b>${res.overridden ? '<span class="muted">已按你的判断记为正确</span>' : score ? `<span class="muted">${score}</span>` : ''}</div>
-        ${g ? V.gradeHtml(g) : ''}
+        ${g ? V.gradeHtml({...g, advice:[]}) : ''}
         <div class="tc-ans" lang="en">${markedAnswer(res)}</div>
         ${keys}${targets}
         ${miss.length ? `<p class="tc-line"><span class="label">漏译</span><span>${miss.map(esc).join('、')}</span></p>` : ''}
@@ -256,9 +258,9 @@
       </div>
       <div class="s-ref">
         ${g && g.fixed ? `<div class="sd-fb-row"><span class="label">改正你的句子</span><span lang="en" class="tc-fixed">${esc(g.fixed)}</span></div>` : ''}
-        <div class="sd-fb-row"><span class="label">推荐表达</span><span lang="en" class="tc-refline">${refHtml(res)}</span></div>
-        ${res.ref !== s.book ? `<div class="sd-fb-row"><span class="label">原书</span><span lang="en">${esc(s.book)}</span></div>` : ''}
-        ${s.alt && res.ref !== s.alt ? `<div class="sd-fb-row"><span class="label">也可以</span><span lang="en">${esc(s.alt)}</span></div>` : ''}
+        <div class="sd-fb-row"><span class="label">参考译文</span><span lang="en" class="tc-refline">${refHtml(res)}</span></div>
+        ${extra ? '<details><summary>其他译法与易错点</summary>'+extra.acceptableVariants.map(t=>'<p lang="en">'+esc(t)+'</p>').join('')+extra.commonPitfalls.map(p=>'<p>'+esc(p.wrong)+' · '+esc(p.explanation)+'</p>').join('')+'</details>' : ''}
+        <p class="muted">练习分按要点与常见错误计算，可能漏判同义表达，不能换算为雅思分数。</p>
         ${s.orig ? `<div class="sd-fb-row"><span class="label">勘误</span><span><s lang="en">${esc(s.orig)}</s><span class="muted"> ${esc(s.why)}</span></span></div>` : ''}
         ${s.note ? `<div class="sd-fb-row"><span class="label">注释</span><span>${esc(s.note)}</span></div>` : ''}
       </div>`

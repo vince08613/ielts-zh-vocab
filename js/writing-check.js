@@ -2,12 +2,12 @@
    linking devices, repetition, register and common learner patterns.
    It points at things worth checking; it does not estimate a band score. Pure functions. */
 (function (root, factory) {
-  const api = factory()
+  const api = factory(typeof module === 'object' && module.exports ? require('./lang-check.js') : root.VocabApp.langCheck)
   if (typeof module === 'object' && module.exports)
     module.exports = api
   else
     (root.VocabApp = root.VocabApp || {}).writingCheck = api
-})(typeof self !== 'undefined' ? self : this, () => {
+})(typeof self !== 'undefined' ? self : this, language => {
   'use strict'
 
   const LINKERS = {
@@ -62,25 +62,11 @@
     .split(/\s+/))
 
   const PATTERNS = [
-    { kind: 'grammar', re: /\balthough\b[^.!?]*,\s*but\b/gi, why: 'although 和 but 不能同时用。', fix: '删掉 but' },
-    { kind: 'grammar', re: /\blead(?:s|ing)? to (?:increase|decrease|improve|reduce|make|become|cause|rise|grow|have)\b/gi, why: 'lead to 后接名词：lead to an increase in ...', fix: 'lead to + 名词' },
-    { kind: 'grammar', re: /\bin my (?:opinion|view),?\s+i (?:think|believe)\b/gi, why: 'In my opinion 和 I think 重复。', fix: '保留一个' },
-    { kind: 'grammar', re: /\bpeople is\b/gi, why: 'people 是复数。', fix: 'people are' },
-    { kind: 'grammar', re: /\bdiscuss(?:es|ed|ing)? about\b/gi, why: 'discuss 是及物动词，不加 about。', fix: 'discuss sth' },
-    { kind: 'grammar', re: /\bmak(?:e|es|ing) (?:\w+ ){1,2}to (?:do|be|have|go|work|study|feel|become|think|learn|spend)\b/gi, why: 'make sb do，不带 to。', fix: 'make sb do' },
-    { kind: 'grammar', re: /\baccording to my (?:opinion|view)\b/gi, why: 'according to 不和 my opinion 连用。', fix: 'In my opinion' },
-    { kind: 'grammar', re: /\bthe society\b/gi, why: '泛指“社会”时 society 一般不加 the。', fix: 'society' },
-    { kind: 'grammar', re: /\b(?:a|one) (?:informations|advices|equipments|knowledges|researches)\b|\b(?:informations|advices|equipments|knowledges|furnitures)\b/gi, why: '这些是不可数名词，没有复数形式。', fix: 'information / advice / equipment / knowledge' },
     { kind: 'grammar', re: /\bmore and more\b/gi, why: 'more and more 很常见，用两次以上显得单调。', fix: 'an increasing number of / growing', minCount: 2 },
     { kind: 'style', re: /\bwith the (?:rapid )?development of (?:society|economy|the economy|technology|science)\b/gi, why: '万能开头没有信息量，考官会认为是背诵内容。', fix: '直接写具体原因' },
     { kind: 'style', re: /\bevery coin has two sides\b|\bhas its pros and cons\b|\ba double-edged sword\b/gi, why: '套话不加分，直接写出具体利弊。', fix: '写具体内容' },
-    { kind: 'register', re: /\b(?:a lot of|lots of)\b/gi, why: '偏口语。', fix: 'a large number of / a great deal of / many / much' },
-    { kind: 'register', re: /\b(?:kids?|stuff|guys|gonna|wanna|kinda|okay|ok)\b/gi, why: '口语化用词。', fix: 'children / things → 具体名词' },
-    { kind: 'register', re: /\b(?:etc\.?|and so on)\b/gi, why: '列举不完整，显得没有想清楚。', fix: 'such as ...（举两三个具体例子）' },
     { kind: 'register', re: /\b(?:really|totally|super|pretty much)\b/gi, why: '口语化的程度副词。', fix: 'significantly / extremely，或删掉' },
-    { kind: 'register', re: /!/g, why: '学术写作一般不用感叹号。', fix: '改成句号' },
   ]
-  const CONTRACTION = /\b(?:don't|can't|won't|isn't|aren't|doesn't|didn't|it's|that's|there's|i'm|they're|we're|you're|shouldn't|wouldn't|couldn't|haven't|hasn't|let's|i've|we've|they've|i'd|we'll|they'll)\b/gi
 
   /* ---------- tokenising ---------- */
 
@@ -165,7 +151,10 @@
   }
 
   function findPatterns(text, task) {
-    const out = []
+    const out = language.check(text.replace(/’/g,"'"),{scene:'writing'}).findings
+      .filter(f=>f.type!=='spelling' && !(task==='letter-informal' && f.type==='register'))
+      .map(f=>({kind:f.type==='register'?'register':'grammar',type:f.type,start:f.start,end:f.end,
+        hits:[f.match],count:1,why:f.categoryZh+'：'+f.explanation,fix:f.suggestion}))
     const src = clean(text)
     for (const p of PATTERNS) {
       if (task === 'letter-informal' && p.kind === 'register')
@@ -173,11 +162,6 @@
       const hits = src.match(p.re) || []
       if (hits.length >= (p.minCount || 1))
         out.push({ kind: p.kind, hits: [...new Set(hits.map(h => h.trim()))].slice(0, 4), count: hits.length, why: p.why, fix: p.fix })
-    }
-    if (task !== 'letter-informal') {
-      const c = src.match(CONTRACTION) || []
-      if (c.length)
-        out.push({ kind: 'register', hits: [...new Set(c)].slice(0, 4), count: c.length, why: '正式写作不用缩写。', fix: 'do not / it is ...' })
     }
     if (task === 't1' || task === 't2') {
       const you = src.match(/\b(?:you|your|yourself)\b/gi) || []
@@ -327,7 +311,7 @@
     const n = Math.max(1, res.words)
     const per100 = x => (x / n) * 100
     const spellN = proof ? proof.spell.length : 0
-    const gramN = (proof ? proof.grammar.length : 0) + res.patterns.filter(p => p.kind === 'grammar').reduce((a, p) => a + p.count, 0)
+    const gramN = res.patterns.filter(p => p.kind === 'grammar').reduce((a, p) => a + p.count, 0)
     const regN = res.patterns.filter(p => p.kind === 'register' || p.kind === 'style').length
     const fns = new Set(res.linkers.map(l => l.fn)).size
     const complex = sents.filter(s => COMPLEX.test(s)).length / Math.max(1, sents.length)

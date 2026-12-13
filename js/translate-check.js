@@ -3,12 +3,12 @@
    wordings. Form: spelling (word list), grammar rules for common learner errors, and known
    traps for the sentence. Result: right / close / wrong plus explanations. Pure functions. */
 (function (root, factory) {
-  const api = factory()
+  const api = factory(typeof module === 'object' && module.exports ? require('./lang-check.js') : root.VocabApp.langCheck)
   if (typeof module === 'object' && module.exports)
     module.exports = api
   else
     (root.VocabApp = root.VocabApp || {}).translateCheck = api
-})(typeof self !== 'undefined' ? self : this, () => {
+})(typeof self !== 'undefined' ? self : this, language => {
   'use strict'
 
   /* ---------- verb lexicon ---------- */
@@ -522,13 +522,6 @@
           && !(t.st === 'have' && nn.w === 'effect' && j === i + 1 && ws[j + 1] && ws[j + 1].w === 'on' && false))
           add(t, nn, `${nn.w} 在这里是可数名词，前面要有冠词：make a difference / play a role / have an impact on / pose a threat to。`, `${t.raw} a … ${nn.w}`)
       }
-      // Fixed patterns.
-      if ((w === 'discuss' || w === 'discussed' || w === 'discusses' || w === 'mention' || w === 'mentioned') && n1 && n1.w === 'about')
-        add(t, n1, `${w} 是及物动词，后面不加 about。`, `${w} + 宾语`)
-      if (/^emphasi[sz]e[sd]?$/.test(w) && n1 && n1.w === 'on')
-        add(t, n1, 'emphasise 后面直接接宾语，不加 on。', 'emphasise sth')
-      if (w === 'despite' && n1 && n1.w === 'of')
-        add(t, n1, 'despite 后面不加 of（in spite of 才有 of）。', 'despite + 名词')
       if (t.st === 'lead' && n1 && n1.w === 'to' && n2 && strictBase(n2.w) && !NOUNISH.has(n2.w))
         add(t, n2, 'lead to 的 to 是介词，后面接名词或动名词。', `lead to ${ingOf(n2.w)} / 名词`)
       if (/^(make|makes|making|let|lets)$/.test(w) && n1 && OBJ.has(n1.w) && n2 && n2.w === 'to')
@@ -537,8 +530,6 @@
         add(t, n2, `${baseOf(w)} sb to do：后面的动词前要有 to。`, `${w} ${n1.w} to ${n2.w}`)
       if (/^(suggest|suggests|suggested)$/.test(w) && n1 && OBJ.has(n1.w) && n2 && n2.w === 'to')
         add(t, n2, 'suggest 不接 sb to do，用 suggest that sb (should) do 或 suggest doing。', 'suggest that sb do')
-      if (w === 'more' && n1 && COMPAR.has(n1.w))
-        add(t, n1, `${n1.w} 已经是比较级，前面不加 more。`, n1.w)
       if (COMPAR.has(w) || (w === 'more' || w === 'less' || w === 'rather')) {
         const k = ws.slice(i + 1, i + 5).findIndex(x => x.w === 'then')
         if (k >= 0)
@@ -567,11 +558,7 @@
       if (m)
         out.push({ kind: level ? 'style' : 'grammar', level: level || 'error', s: m.index, e: m.index + m[0].length, msg, fix })
     }
-    at(/\b(?:although|though|even though)\b[^.!?;]*,\s*but\b/, 'although 和 but 不能同时用。', '删掉 but')
-    at(/^\s*because\b[^.!?;]*,\s*so\b/, 'because 和 so 不能同时用。', '删掉 so')
-    at(/\baccording to my (?:opinion|view)\b/, 'according to 不和 my opinion 连用。', 'In my opinion')
-    at(/\bin my (?:opinion|view),?\s+i (?:think|believe)\b/, 'In my opinion 和 I think 意思重复。', '保留一个')
-    at(/\bthe society\b/, '泛指“社会”时 society 不加 the。', 'society', 'warn')
+    at(/\b(?:though|even though)\b[^.!?;]*,\s*but\b/, 'though 和 but 不能同时用。', '删掉 but')
     at(/\b(?:informations|advices|equipments|knowledges|furnitures|researches|homeworks)\b/, '这个词是不可数名词，没有复数形式。', '去掉 s')
     at(/\b(?:a lot of|lots of|kids?|stuff|gonna|wanna|really|totally|super)\b/, '偏口语，书面语换成更正式的说法。', 'a large number of / children / significantly', 'tip')
     if (toks.some(t => t.contr))
@@ -658,7 +645,7 @@
    * Returns { verdict: 'right' | 'close' | 'wrong', exact, issues, keys, ref, refWords, marks, score }.
    */
   function check(answer, item) {
-    const text = clean(answer).trim()
+    const text = clean(answer)
     const toks = tokenize(text)
     const ws = wordsOf(toks)
     const refs = (item.refs || []).flatMap(expandRef)
@@ -688,7 +675,7 @@
     }
 
     // Traps known for this sentence.
-    for (const [pat, msg] of item.traps || []) {
+    for (const [pat, msg] of accepted.some(r=>flat(r)===flatA) ? [] : item.traps || []) {
       const alt = parseAlt(pat)
       const at = matchAlt(alt, ws, text)
       if (at) {
@@ -698,10 +685,16 @@
     }
 
     if (!exact) {
-      for (const g of grammar(toks, ws))
-        issues.push(g)
-      for (const g of patterns(text, toks))
-        issues.push(g)
+      const shared = language.check(text, {scene:'translation'}).findings
+      const overlaps = x => shared.some(f => x.s < f.end && f.start < x.e)
+      for (let i=issues.length-1; i>=0; i--) {
+        if (overlaps(issues[i])) issues.splice(i,1)
+      }
+      for (const f of shared) {
+        issues.push({kind:f.type==='spelling'?'spell':'grammar', level:f.severity==='error'?'error':'warn',
+          s:f.start, e:f.end, word:f.match, type:f.type, msg:f.categoryZh+' · '+f.match+'：'+f.explanation, fix:f.suggestion})
+      }
+      issues.push(...grammar(toks, ws).concat(patterns(text,toks)).filter(g=>!overlaps(g)))
     }
     else if (toks.some(t => t.contr)) {
       issues.push({ kind: 'style', level: 'tip', msg: '正式写作一般不用缩写。', fix: 'do not / cannot / it is' })
@@ -900,8 +893,14 @@
         spell.push({ word: t.raw, s: t.s, e: t.e, fix: sug[0] || '' })
       })
     }
-    const gram = grammar(toks, ws).concat(patterns(text, toks).filter(x => x.kind === 'grammar'))
-    return { words: ws.length, spell, grammar: gram }
+    const findings = language.check(text,{scene:'writing'}).findings
+    const grammarIssues = findings.filter(f=>f.type!=='spelling' && f.type!=='register').map(f=>({
+      s:f.start,e:f.end,type:f.type,msg:f.categoryZh+'：'+f.explanation,fix:f.suggestion
+    }))
+    for (const f of findings.filter(f=>f.type==='spelling')) {
+      if (!spell.some(x=>x.s===f.start)) spell.push({s:f.start,e:f.end,word:f.match,fix:f.suggestion})
+    }
+    return { words: ws.length, spell, grammar: grammarIssues }
   }
 
   return { tokenize, stem, setMacros, setDict, hasDict, setSpelling, parseKey, check, grade, proofread, spans, expandRef, flat, forms, ppOf, pastOf, ingOf, third, distance, suggest }
